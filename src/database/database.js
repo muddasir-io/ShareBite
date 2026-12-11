@@ -176,9 +176,10 @@ export async function uploadFoodImage(photoUri, userId) {
   if (!photoUri || !userId) throw new Error('Take a food photo and sign in before publishing.');
   const response = await fetch(photoUri);
   if (!response.ok) throw new Error('Could not read the captured photo.');
-  const blob = await response.blob();
+  const arrayBuffer = await response.arrayBuffer();
+  if (!arrayBuffer || arrayBuffer.byteLength === 0) throw new Error('Captured photo is empty.');
   const path = `${userId}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-  const { data, error } = await supabase.storage.from('food-images').upload(path, blob, {
+  const { data, error } = await supabase.storage.from('food-images').upload(path, arrayBuffer, {
     contentType: 'image/jpeg',
     cacheControl: '3600',
     upsert: false,

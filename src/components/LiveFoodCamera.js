@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, Image, ActivityIndicator, Alert } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius } from '../constants/theme';
 
 /**
@@ -10,6 +11,8 @@ import { Colors, Spacing, BorderRadius } from '../constants/theme';
  */
 export default function LiveFoodCamera({ photoUri, onPhotoTaken, required = true }) {
   const cameraRef = useRef(null);
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 16);
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
@@ -69,11 +72,11 @@ export default function LiveFoodCamera({ photoUri, onPhotoTaken, required = true
       )}
 
       <Modal visible={cameraOpen} animationType="slide" onRequestClose={() => setCameraOpen(false)}>
-        <View style={styles.cameraScreen}>
+        <View style={[styles.cameraScreen, { paddingTop: insets.top }]}>
           {capturedUri ? (
             <>
               <Image source={{ uri: capturedUri }} style={styles.cameraPreview} resizeMode="contain" />
-              <View style={styles.cameraActions}>
+              <View style={[styles.cameraActions, { paddingBottom: bottomInset, height: 84 + bottomInset }]}>
                 <TouchableOpacity style={styles.secondaryButton} onPress={() => { setCapturedUri(null); setCameraReady(false); }}>
                   <Text style={styles.secondaryText}>Retake</Text>
                 </TouchableOpacity>
@@ -92,7 +95,7 @@ export default function LiveFoodCamera({ photoUri, onPhotoTaken, required = true
                 onCameraReady={() => setCameraReady(true)}
                 onMountError={(event) => Alert.alert('Camera unavailable', event?.message || 'Camera could not start.')}
               />
-              <View style={styles.cameraActions}>
+              <View style={[styles.cameraActions, { paddingBottom: bottomInset, height: 84 + bottomInset }]}>
                 <TouchableOpacity style={styles.secondaryButton} onPress={() => setCameraOpen(false)}>
                   <Text style={styles.secondaryText}>Cancel</Text>
                 </TouchableOpacity>

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, Alert, FlatList, ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants/theme';
 import { useLocation } from '../contexts/LocationContext';
 import Button from '../components/Button';
@@ -21,6 +21,7 @@ const PRESET_LOCATIONS = [
 
 export default function LocationPickerScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { setLocation } = useLocation();
   const [search, setSearch] = useState('');
   const [selectedAddress, setSelectedAddress] = useState('');
@@ -108,7 +109,7 @@ export default function LocationPickerScreen() {
       {/* Preset Locations */}
       <Text style={styles.sectionTitle}>Popular campuses</Text>
       <FlatList data={filtered} keyExtractor={(_, i) => String(i)}
-        contentContainerStyle={{ paddingBottom: 100 }}
+        contentContainerStyle={{ paddingBottom: 120 + insets.bottom }}
         renderItem={({ item }) => (
           <TouchableOpacity style={[styles.presetItem, selectedAddress === item.address && styles.presetActive]}
             onPress={() => selectPreset(item)}>
@@ -119,7 +120,7 @@ export default function LocationPickerScreen() {
         )} />
 
       {/* Bottom: Selected + Confirm */}
-      <View style={styles.bottomBar}>
+      <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, Spacing.base) }]}>
         {selectedAddress ? (
           <View style={styles.selectedRow}>
             <Ionicons name="location" size={18} color={Colors.primaryGreen} />
