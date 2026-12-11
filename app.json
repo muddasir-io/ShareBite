@@ -1,0 +1,61 @@
+{
+  "expo": {
+    "name": "ShareBite",
+    "slug": "sharebite",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "sharebite",
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      "expo-location",
+      "expo-sqlite",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ShareBite uses your camera to take a real food photo for listings and donations.",
+          "microphonePermission": "ShareBite does not record audio.",
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sharebite.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "ShareBite needs your location to show nearby food listings and stores.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#39684B",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "package": "com.sharebite.app",
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "CAMERA"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "8f2a9d7c-b978-46e3-b13a-0252d3da66af"
+      },
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      }
+    }
+  }
+}

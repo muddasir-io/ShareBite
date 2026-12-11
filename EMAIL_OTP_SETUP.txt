@@ -1,0 +1,21 @@
+ShareBite Email + Password + Signup OTP authentication
+
+Authentication flow:
+- Signup: full name, email, password, confirm password, account type -> Supabase sends an email confirmation OTP.
+- Verification: user enters the 6-digit email code; Supabase verifies the signup and creates an authenticated session.
+- Login: existing users sign in with email + password. OTP is not requested on every login.
+- Resend: the verification screen can resend the signup confirmation code.
+- Profile creation/update occurs after successful email verification and on session restoration.
+
+Required Supabase settings:
+1. Authentication > Providers > Email must be enabled.
+2. Enable email signup/confirmation and email OTP.
+3. Set Email OTP length to 6 and choose an expiry suitable for your project.
+4. In the Confirm signup email template, include {{ .Token }} so the email contains the one-time code. Do not use only a magic-link template for this screen.
+5. Configure custom SMTP before public release. Supabase's default sender is limited and may restrict recipients/rate.
+
+Required app .env (create locally; do not commit/share it):
+EXPO_PUBLIC_SUPABASE_URL=your_project_url
+EXPO_PUBLIC_SUPABASE_KEY=your_publishable_key
+
+The app uses the Supabase publishable key only. Never put a secret/service-role key in the Expo app.
