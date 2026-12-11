@@ -1,11 +1,14 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 
 export default function TabLayout() {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const isSeller = user?.role === 'seller' || user?.role === 'both';
+  const bottomInset = Math.max(insets.bottom, 8);
 
   return (
     <Tabs screenOptions={{
@@ -15,9 +18,9 @@ export default function TabLayout() {
       tabBarStyle: {
         backgroundColor: Colors.white,
         borderTopColor: Colors.line,
-        height: 60,
-        paddingBottom: 8,
-        paddingTop: 4,
+        height: 54 + bottomInset,
+        paddingBottom: bottomInset,
+        paddingTop: 6,
       },
       tabBarLabelStyle: { fontSize: 12, fontWeight: '500' },
     }}>

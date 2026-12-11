@@ -78,6 +78,7 @@ export default function ExploreScreen() {
       </View>
       {/* Categories */}
       <FlatList horizontal data={CATEGORIES} keyExtractor={(i) => i} showsHorizontalScrollIndicator={false}
+        style={styles.catScroll}
         contentContainerStyle={styles.catList}
         renderItem={({ item }) => (
           <TouchableOpacity style={[styles.catPill, category === item && styles.catActive]} onPress={() => setCategory(item)}>
@@ -110,8 +111,9 @@ const styles = StyleSheet.create({
   header: { fontSize: 24, fontWeight: '700', color: Colors.ink, paddingHorizontal: Spacing.base, paddingTop: Spacing.sm },
   searchBar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: Spacing.base, marginTop: Spacing.sm, backgroundColor: Colors.white, borderRadius: BorderRadius.sm, borderWidth: 1, borderColor: Colors.line, paddingHorizontal: Spacing.md },
   searchInput: { flex: 1, paddingVertical: 10, fontSize: 15, color: Colors.ink, marginLeft: 8 },
-  catList: { paddingHorizontal: Spacing.base, paddingVertical: Spacing.sm, gap: 8 },
-  catPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.line },
+  catScroll: { flexGrow: 0, flexShrink: 0 },
+  catList: { paddingHorizontal: Spacing.base, paddingVertical: Spacing.sm, gap: 8, alignItems: 'center' },
+  catPill: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, backgroundColor: Colors.white, borderWidth: 1, borderColor: Colors.line, alignSelf: 'center' },
   catActive: { backgroundColor: Colors.primaryGreen, borderColor: Colors.primaryGreen },
   catText: { fontSize: 13, color: Colors.muted, fontWeight: '500' },
   catTextActive: { color: Colors.white },
