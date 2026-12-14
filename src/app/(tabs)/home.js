@@ -6,6 +6,7 @@ import { Colors, Spacing, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLocation } from '../../contexts/LocationContext';
 import { getFoodListings } from '../../database/database';
+import BrandLogo from '../../components/BrandLogo';
 import { Ionicons } from '@expo/vector-icons';
 
 const CATEGORIES = ['All', 'Bakery & Cafe', 'Groceries', 'Meals', 'Snacks', 'Drinks'];
@@ -121,7 +122,7 @@ export default function HomeScreen() {
               <Text style={styles.bannerBtnText}>View deals</Text>
             </TouchableOpacity>
           </View>
-          <Ionicons name="leaf" size={48} color={Colors.white} style={{ opacity: 0.4 }} />
+          <BrandLogo size={68} />
         </View>
 
         {/* Fresh finds */}

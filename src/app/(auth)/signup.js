@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing } from '../../constants/theme';
 import Button from '../../components/Button';
 import Input from '../../components/Input';
+import BrandLogo from '../../components/BrandLogo';
 import { useAuth } from '../../contexts/AuthContext';
 
 export default function SignupScreen() {
@@ -46,6 +47,7 @@ export default function SignupScreen() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
+            <BrandLogo size={76} style={{ marginBottom: Spacing.md }} />
             <Text style={styles.title}>Create account</Text>
             <Text style={styles.subtitle}>A little sharing.
 A big difference.

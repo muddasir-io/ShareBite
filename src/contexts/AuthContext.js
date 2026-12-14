@@ -145,6 +145,35 @@ export function AuthProvider({ children }) {
     if (error) throw error;
   }
 
+  async function requestPasswordReset(email) {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    if (!normalizedEmail) throw new Error('Enter your email address.');
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail);
+    if (error) throw error;
+    return normalizedEmail;
+  }
+
+  async function verifyRecoveryOtp(email, token) {
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const { data, error } = await supabase.auth.verifyOtp({
+      email: normalizedEmail,
+      token: String(token || '').trim(),
+      type: 'recovery',
+    });
+    if (error) throw error;
+    if (!data.user) throw new Error('Verification did not return an account. Please request a new code.');
+    await loadProfile(data.user);
+    return data.user;
+  }
+
+  async function updatePassword(newPassword) {
+    if (!newPassword || newPassword.length < 6) {
+      throw new Error('Password must be at least 6 characters.');
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) throw error;
+  }
+
   async function continueAsGuest() {
     setIsGuest(true);
     await AsyncStorage.setItem('guestMode', 'true');
@@ -175,6 +204,9 @@ export function AuthProvider({ children }) {
       signup,
       verifyEmail,
       resendEmailOtp,
+      requestPasswordReset,
+      verifyRecoveryOtp,
+      updatePassword,
       continueAsGuest,
       logout,
       refreshUser,

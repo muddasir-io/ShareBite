@@ -219,9 +219,35 @@ export async function updateListingQuantity(listingId, quantityReduced) {
 
 export async function updateListing(id, updates) {
   const payload = {};
-  Object.entries(updates).forEach(([key, value]) => { if (listingColumns[key]) payload[listingColumns[key]] = value; });
+  Object.entries(updates).forEach(([key, value]) => {
+    if (listingColumns[key] && value !== undefined) payload[listingColumns[key]] = value;
+  });
+  if (updates.quantityTotal !== undefined) {
+    payload.quantity = updates.quantityTotal;
+  }
+  if (updates.isDonation !== undefined || updates.isFreedonation !== undefined) {
+    const isDon = !!(updates.isDonation ?? updates.isFreedonation);
+    payload.is_free_donation = isDon;
+    payload.listing_type = isDon ? 'donation' : 'sale';
+  }
   if (!Object.keys(payload).length) return;
   throwIfError(await supabase.from('food_listings').update(payload).eq('id', id));
+}
+
+export async function deleteListing(id) {
+  const { error } = await supabase.from('food_listings').delete().eq('id', id);
+  if (!error) return;
+  // If reservations reference this listing (FK violation), deactivate it instead of failing.
+  if (error.code === '23503') {
+    throwIfError(
+      await supabase
+        .from('food_listings')
+        .update({ is_active: false, status: 'inactive' })
+        .eq('id', id)
+    );
+    return;
+  }
+  throw error;
 }
 
 export async function createReservation(userId, listingId, quantity, totalPrice, paymentMethod) {

@@ -1,9 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet, Image } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Colors, Spacing, BorderRadius } from '../../constants/theme';
+import { Colors, Spacing } from '../../constants/theme';
 import Button from '../../components/Button';
+import BrandLogo from '../../components/BrandLogo';
 import { useAuth } from '../../contexts/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -20,10 +21,7 @@ export default function WelcomeScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.content}>
         <View style={styles.logoContainer}>
-          <View style={styles.iconCircle}>
-            <Ionicons name="leaf" size={48} color={Colors.white} />
-          </View>
-          <Text style={styles.logoText}>ShareBite</Text>
+          <BrandLogo size={128} />
         </View>
 
         <View style={styles.heroSection}>
@@ -51,11 +49,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background, padding: Spacing.lg },
   content: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   logoContainer: { alignItems: 'center', marginBottom: Spacing.xl },
-  iconCircle: {
-    width: 80, height: 80, borderRadius: 40,
-    backgroundColor: Colors.primaryGreen, justifyContent: 'center', alignItems: 'center', marginBottom: Spacing.md,
-  },
-  logoText: { fontSize: 28, fontWeight: '700', color: Colors.primaryGreen },
   heroSection: { alignItems: 'center', marginBottom: Spacing.xl },
   title: { fontSize: 28, fontWeight: '700', color: Colors.ink, textAlign: 'center', lineHeight: 36, marginBottom: Spacing.base },
   subtitle: { fontSize: 16, color: Colors.muted, textAlign: 'center', lineHeight: 24, paddingHorizontal: Spacing.base },

@@ -1,21 +1,24 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Switch } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useState, useEffect } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Switch, ActivityIndicator } from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { useLocation } from '../contexts/LocationContext';
-import { createFoodListing } from '../database/database';
+import { createFoodListing, getFoodListingById, updateListing, uploadFoodImage } from '../database/database';
 import Button from '../components/Button';
 import Input from '../components/Input';
 import { Ionicons } from '@expo/vector-icons';
 import LiveFoodCamera from '../components/LiveFoodCamera';
-import { uploadFoodImage } from '../database/database';
 
 const CATEGORIES = ['Bakery & Cafe', 'Meals', 'Snacks', 'Drinks', 'Groceries'];
 
 export default function AddFoodScreen({ isTabScreen = false }) {
   const router = useRouter();
+  const params = useLocalSearchParams();
+  const editId = params?.id ? String(params.id) : null;
+  const isEditMode = Boolean(editId) && !isTabScreen;
+
   const { user } = useAuth();
   const { location } = useLocation();
   const [name, setName] = useState('');
@@ -30,8 +33,38 @@ export default function AddFoodScreen({ isTabScreen = false }) {
   const [storageInfo, setStorageInfo] = useState('');
   const [isDonation, setIsDonation] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(isEditMode);
   const [photoUri, setPhotoUri] = useState(null);
   const [showCat, setShowCat] = useState(false);
+
+  useEffect(() => {
+    if (!isEditMode) return;
+    let active = true;
+    const loadListing = async () => {
+      try {
+        const item = await getFoodListingById(editId);
+        if (!active || !item) return;
+        setName(item.name || '');
+        setDescription(item.description || '');
+        setCategory(item.category || 'Meals');
+        setOriginalPrice(item.originalPrice ? String(item.originalPrice) : '');
+        setDiscountedPrice(item.discountedPrice ? String(item.discountedPrice) : '');
+        setQuantity(item.quantityAvailable != null ? String(item.quantityAvailable) : '');
+        setPickupStart(item.pickupTimeStart || '17:00');
+        setPickupEnd(item.pickupTimeEnd || '19:00');
+        setExpiryDate(item.expiryDate || '');
+        setStorageInfo(item.storageInfo || '');
+        setIsDonation(Boolean(item.isDonation || item.isFreedonation));
+        setPhotoUri(item.imageUrl || null);
+      } catch (err) {
+        Alert.alert('Error', err.message || 'Could not load listing.');
+      } finally {
+        if (active) setInitialLoading(false);
+      }
+    };
+    loadListing();
+    return () => { active = false; };
+  }, [editId, isEditMode]);
 
   const discount = originalPrice && discountedPrice ? Math.round((1 - parseFloat(discountedPrice) / parseFloat(originalPrice)) * 100) : 0;
 
@@ -44,23 +77,62 @@ export default function AddFoodScreen({ isTabScreen = false }) {
     if (!user?.id) { Alert.alert('Sign in required', 'Please sign in with a seller account before publishing.'); return; }
     setLoading(true);
     try {
-      const imageUrl = await uploadFoodImage(photoUri, user.id);
-      await createFoodListing({
-        sellerId: user.id, name: name.trim(), description: description.trim(), category, imageUrl,
-        originalPrice: isDonation ? 0 : parseFloat(originalPrice), discountedPrice: isDonation ? 0 : parseFloat(discountedPrice),
-        quantityTotal: parseInt(quantity), quantityAvailable: parseInt(quantity), discount: isDonation ? 100 : discount,
-        storeName: user?.fullName || 'My Store', storeDistance: null, storeRating: null,
-        latitude: location?.isSet ? location.latitude : null, longitude: location?.isSet ? location.longitude : null,
-        pickupTimeStart: pickupStart, pickupTimeEnd: pickupEnd, expiryDate: expiryDate.trim(),
-        storageInfo: storageInfo.trim(), isDonation,
-      });
-      Alert.alert('Published!', 'Your food listing is now live.', [{
-        text: 'OK',
-        onPress: () => (isTabScreen ? router.replace('/(tabs)/home') : router.back()),
-      }]);
+      const imageUrl = /^https?:\/\//i.test(photoUri)
+        ? photoUri
+        : await uploadFoodImage(photoUri, user.id);
+
+      const qty = parseInt(quantity);
+      const listingData = {
+        name: name.trim(),
+        description: description.trim(),
+        category,
+        imageUrl,
+        originalPrice: isDonation ? 0 : parseFloat(originalPrice),
+        discountedPrice: isDonation ? 0 : parseFloat(discountedPrice),
+        quantityTotal: qty,
+        quantityAvailable: qty,
+        discount: isDonation ? 100 : discount,
+        pickupTimeStart: pickupStart,
+        pickupTimeEnd: pickupEnd,
+        expiryDate: expiryDate.trim(),
+        storageInfo: storageInfo.trim(),
+        isDonation,
+      };
+
+      if (isEditMode) {
+        await updateListing(editId, listingData);
+        Alert.alert('Updated!', 'Your food listing has been updated.', [{
+          text: 'OK',
+          onPress: () => router.back(),
+        }]);
+      } else {
+        await createFoodListing({
+          ...listingData,
+          sellerId: user.id,
+          storeName: user?.fullName || 'My Store',
+          storeDistance: null,
+          storeRating: null,
+          latitude: location?.isSet ? location.latitude : null,
+          longitude: location?.isSet ? location.longitude : null,
+        });
+        Alert.alert('Published!', 'Your food listing is now live.', [{
+          text: 'OK',
+          onPress: () => (isTabScreen ? router.replace('/(tabs)/home') : router.back()),
+        }]);
+      }
     } catch (err) { Alert.alert('Error', err.message); }
     finally { setLoading(false); }
   };
+
+  if (initialLoading) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+          <ActivityIndicator size="large" color={Colors.primaryGreen} />
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -70,7 +142,9 @@ export default function AddFoodScreen({ isTabScreen = false }) {
         ) : (
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><Ionicons name="arrow-back" size={24} color={Colors.ink} /></TouchableOpacity>
         )}
-        <Text style={styles.headerTitle}>{isTabScreen ? 'Add/Sell Food' : 'Add food listing'}</Text>
+        <Text style={styles.headerTitle}>
+          {isEditMode ? 'Edit food listing' : (isTabScreen ? 'Add/Sell Food' : 'Add food listing')}
+        </Text>
         <View style={{ width: 40 }} />
       </View>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
@@ -107,7 +181,7 @@ export default function AddFoodScreen({ isTabScreen = false }) {
         <Input label="Expiry date" placeholder="2026-11-30" value={expiryDate} onChangeText={setExpiryDate} />
         <Input label="Storage info" placeholder="e.g. Keep refrigerated" value={storageInfo} onChangeText={setStorageInfo} />
 
-        <Button title="Publish Listing" onPress={handlePublish} loading={loading} />
+        <Button title={isEditMode ? 'Save Changes' : 'Publish Listing'} onPress={handlePublish} loading={loading} />
         <View style={{ height: 24 }} />
       </ScrollView>
     </SafeAreaView>

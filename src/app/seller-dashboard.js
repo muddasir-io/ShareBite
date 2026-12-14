@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, Alert, ActivityIndicator } from 'react-native';
-import { useRouter } from 'expo-router';
+import React, { useState, useCallback } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
-import { getSellerListings, getSellerReservations, getSellerDonations, updateReservationStatus } from '../database/database';
+import { getSellerListings, getSellerReservations, getSellerDonations, updateReservationStatus, deleteListing } from '../database/database';
 import { Ionicons } from '@expo/vector-icons';
 import Button from '../components/Button';
 
@@ -16,15 +16,43 @@ export default function SellerDashboardScreen() {
   const [donations, setDonations] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       const id = user?.id;
       const [l, r, d] = await Promise.all([getSellerListings(id), getSellerReservations(id), getSellerDonations(id)]);
       setListings(l || []); setReservations(r || []); setDonations(d || []);
     } catch(e) { console.error(e); }
     finally { setLoading(false); }
+  }, [user]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const handleDelete = (item) => {
+    Alert.alert(
+      'Delete Listing',
+      `Are you sure you want to delete "${item.name}"?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteListing(item.id);
+              await load();
+              Alert.alert('Deleted', `"${item.name}" has been removed.`);
+            } catch (e) {
+              Alert.alert('Error', e.message || 'Could not delete listing.');
+            }
+          },
+        },
+      ]
+    );
   };
-  useEffect(() => { load(); }, [user]);
 
   const updateStatus = async (orderId, status) => {
     try { await updateReservationStatus(orderId, status); load(); Alert.alert('Updated', `Order status updated to ${status}.`); }
@@ -63,16 +91,34 @@ export default function SellerDashboardScreen() {
         {/* My Listings */}
         <Text style={styles.sectionTitle}>My Listings</Text>
         {activeListings.length === 0 ? <Text style={styles.emptyText}>No listings yet. Add your first food listing!</Text> :
-          activeListings.slice(0, 5).map((item, i) => (
-            <View key={i} style={styles.listingCard}>
+          activeListings.map((item) => (
+            <View key={item.id} style={styles.listingCard}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.listingName}>{item.name}</Text>
-                <Text style={styles.listingInfo}>Rs. {item.discountedPrice} · {item.quantityAvailable}/{item.quantityTotal} left</Text>
+                <Text style={styles.listingInfo}>
+                  {item.isDonation ? 'FREE' : `Rs. ${item.discountedPrice}`} · {item.quantityAvailable}/{item.quantityTotal} left
+                </Text>
               </View>
               <View style={[styles.statusBadge, { backgroundColor: item.quantityAvailable > 0 ? Colors.primaryGreen + '20' : Colors.error + '20' }]}>
                 <Text style={{ color: item.quantityAvailable > 0 ? Colors.primaryGreen : Colors.error, fontSize: 11, fontWeight: '600' }}>
                   {item.quantityAvailable > 0 ? 'Active' : 'Sold out'}
                 </Text>
+              </View>
+              <View style={styles.listingActions}>
+                <TouchableOpacity
+                  style={styles.iconActionBtn}
+                  onPress={() => router.push(`/add-food?id=${item.id}`)}
+                  accessibilityLabel="Edit listing"
+                >
+                  <Ionicons name="create-outline" size={18} color={Colors.primaryGreen} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.iconActionBtn, styles.deleteActionBtn]}
+                  onPress={() => handleDelete(item)}
+                  accessibilityLabel="Delete listing"
+                >
+                  <Ionicons name="trash-outline" size={18} color={Colors.error} />
+                </TouchableOpacity>
               </View>
             </View>
           ))
@@ -130,7 +176,10 @@ const styles = StyleSheet.create({
   listingCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white, padding: Spacing.md, borderRadius: BorderRadius.sm, marginBottom: 8, ...Shadows.card },
   listingName: { fontSize: 15, fontWeight: '600', color: Colors.ink },
   listingInfo: { fontSize: 13, color: Colors.muted, marginTop: 2 },
-  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, marginRight: 8 },
+  listingActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  iconActionBtn: { width: 34, height: 34, borderRadius: 8, backgroundColor: Colors.pale, justifyContent: 'center', alignItems: 'center' },
+  deleteActionBtn: { backgroundColor: Colors.error + '15' },
   reservationCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white, padding: Spacing.md, borderRadius: BorderRadius.sm, marginBottom: 8, ...Shadows.card },
   actionBtns: { gap: 6 },
   actionBtn: { backgroundColor: Colors.primaryGreen, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },

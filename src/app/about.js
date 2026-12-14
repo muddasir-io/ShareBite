@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert } from 'rea
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants/theme';
+import BrandLogo from '../components/BrandLogo';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function AboutScreen() {
@@ -23,7 +24,7 @@ export default function AboutScreen() {
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.hero}>
-          <Ionicons name="leaf" size={40} color={Colors.primaryGreen} />
+          <BrandLogo size={92} />
           <Text style={styles.tagline}>More sharing. Less waste.</Text>
           <Text style={styles.desc}>ShareBite connects community members and food sellers to rescue suitable surplus food through discounted listings and free donations.</Text>
         </View>
