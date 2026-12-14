@@ -4,12 +4,15 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants/theme';
 import { getFoodListings } from '../../database/database';
+import { useAuth } from '../../contexts/AuthContext';
 import { Ionicons } from '@expo/vector-icons';
 
 const CATEGORIES = ['All', 'Meals', 'Snacks', 'Drinks', 'Bakery & Cafe', 'Groceries'];
 
 export default function ExploreScreen() {
   const router = useRouter();
+  const { user } = useAuth();
+  const isSeller = user?.role === 'seller' || user?.role === 'both';
   const [category, setCategory] = useState('All');
   const [search, setSearch] = useState('');
   const [listings, setListings] = useState([]);
@@ -55,9 +58,16 @@ export default function ExploreScreen() {
           </View>
           <Text style={styles.meta}>{item.quantityAvailable} left · Save {item.discount}%</Text>
           <Text style={styles.pickup}>Pickup today{'\n'}{fmtTime(item.pickupTimeStart)}–{fmtTime(item.pickupTimeEnd)}</Text>
-          <TouchableOpacity style={[styles.actionBtn, isDonation && { backgroundColor: Colors.orange }]}
+          <TouchableOpacity
+            style={[
+              styles.actionBtn,
+              !isSeller && isDonation && { backgroundColor: Colors.orange },
+              isSeller && { backgroundColor: Colors.pale },
+            ]}
             onPress={() => router.push(`/product-details?id=${item.id}`)}>
-            <Text style={styles.actionBtnText}>{isDonation ? 'Claim free' : 'Reserve'}</Text>
+            <Text style={[styles.actionBtnText, isSeller && { color: Colors.primaryGreen }]}>
+              {isSeller ? 'View details' : (isDonation ? 'Claim free' : 'Reserve')}
+            </Text>
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
@@ -65,7 +75,7 @@ export default function ExploreScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <Text style={styles.header}>Explore</Text>
       {/* Search */}
       <View style={styles.searchBar}>

@@ -31,6 +31,7 @@ export default function ProductDetailsScreen() {
     })();
   }, [id]);
 
+  const isSeller = user?.role === 'seller' || user?.role === 'both';
   const isDonation = !!listing?.isFreedonation;
   const isExpired = listing && new Date(listing.expiryDate) < new Date();
   const isExpiringSoon = listing && new Date(listing.expiryDate).toDateString() === new Date().toDateString();
@@ -51,6 +52,7 @@ export default function ProductDetailsScreen() {
   };
 
   const handleReserve = () => {
+    if (isSeller) { Alert.alert('Seller View-Only', 'Seller accounts can browse listings but cannot reserve or claim food.'); return; }
     if (isGuest || !user) { Alert.alert('Login Required', 'Please log in to reserve food.'); return; }
     if (isExpired) { Alert.alert('Expired', 'This food has expired and cannot be reserved.'); return; }
     if (quantity > listing.quantityAvailable) { Alert.alert('Not Available', 'Not enough quantity available.'); return; }
@@ -63,14 +65,14 @@ export default function ProductDetailsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView>
-        {/* Header */}
-        <View style={styles.headerBar}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><Ionicons name="arrow-back" size={24} color={Colors.ink} /></TouchableOpacity>
-          <Text style={styles.headerTitle}>Product details</Text>
-          <View style={{ width: 40 }} />
-        </View>
+      {/* Fixed Header */}
+      <View style={styles.headerBar}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><Ionicons name="arrow-back" size={24} color={Colors.ink} /></TouchableOpacity>
+        <Text style={styles.headerTitle}>Product details</Text>
+        <View style={{ width: 40 }} />
+      </View>
 
+      <ScrollView>
         {/* Image */}
         <View style={styles.imageArea}>
           {listing.imageUrl ? (
@@ -136,30 +138,41 @@ export default function ProductDetailsScreen() {
             <Text style={styles.freshnessText}>Expires: {listing.expiryDate}</Text>
           </View>
 
-          {/* Payment */}
-          {!isDonation && (
+          {isSeller ? (
+            <View style={styles.sellerNotice}>
+              <Ionicons name="eye-outline" size={20} color={Colors.primaryGreen} />
+              <Text style={styles.sellerNoticeText}>
+                Seller accounts are view-only for other listings and cannot reserve or claim food.
+              </Text>
+            </View>
+          ) : (
             <>
-              <Text style={styles.sectionTitle}>Payment method</Text>
-              {['Cash', 'JazzCash', 'Easypaisa'].map((m) => (
-                <TouchableOpacity key={m} style={[styles.paymentOption, payment === m && styles.paymentActive]} onPress={() => setPayment(m)}>
-                  <View style={[styles.radio, payment === m && styles.radioActive]} />
-                  <Text style={styles.paymentText}>{m}</Text>
-                </TouchableOpacity>
-              ))}
+              {/* Payment */}
+              {!isDonation && (
+                <>
+                  <Text style={styles.sectionTitle}>Payment method</Text>
+                  {['Cash', 'JazzCash', 'Easypaisa'].map((m) => (
+                    <TouchableOpacity key={m} style={[styles.paymentOption, payment === m && styles.paymentActive]} onPress={() => setPayment(m)}>
+                      <View style={[styles.radio, payment === m && styles.radioActive]} />
+                      <Text style={styles.paymentText}>{m}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </>
+              )}
+
+              {/* Quantity */}
+              <Text style={styles.sectionTitle}>Quantity</Text>
+              <View style={styles.quantityRow}>
+                <TouchableOpacity style={styles.qtyBtn} onPress={() => setQuantity(Math.max(1, quantity - 1))}><Ionicons name="remove" size={20} color={Colors.ink} /></TouchableOpacity>
+                <Text style={styles.qtyText}>{quantity}</Text>
+                <TouchableOpacity style={styles.qtyBtn} onPress={() => setQuantity(Math.min(listing.quantityAvailable, quantity + 1))}><Ionicons name="add" size={20} color={Colors.ink} /></TouchableOpacity>
+                <Text style={styles.qtyAvail}>({listing.quantityAvailable} available)</Text>
+              </View>
+
+              <View style={{ height: 16 }} />
+              <Button title={isDonation ? 'Claim free' : 'Reserve now'} onPress={handleReserve} disabled={isExpired || listing.quantityAvailable < 1} />
             </>
           )}
-
-          {/* Quantity */}
-          <Text style={styles.sectionTitle}>Quantity</Text>
-          <View style={styles.quantityRow}>
-            <TouchableOpacity style={styles.qtyBtn} onPress={() => setQuantity(Math.max(1, quantity - 1))}><Ionicons name="remove" size={20} color={Colors.ink} /></TouchableOpacity>
-            <Text style={styles.qtyText}>{quantity}</Text>
-            <TouchableOpacity style={styles.qtyBtn} onPress={() => setQuantity(Math.min(listing.quantityAvailable, quantity + 1))}><Ionicons name="add" size={20} color={Colors.ink} /></TouchableOpacity>
-            <Text style={styles.qtyAvail}>({listing.quantityAvailable} available)</Text>
-          </View>
-
-          <View style={{ height: 16 }} />
-          <Button title={isDonation ? 'Claim free' : 'Reserve now'} onPress={handleReserve} disabled={isExpired || listing.quantityAvailable < 1} />
           <View style={{ height: 24 }} />
         </View>
       </ScrollView>
@@ -207,4 +220,6 @@ const styles = StyleSheet.create({
   qtyBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: Colors.white, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Colors.line },
   qtyText: { fontSize: 18, fontWeight: '600', color: Colors.ink, marginHorizontal: 20 },
   qtyAvail: { fontSize: 13, color: Colors.muted, marginLeft: 8 },
+  sellerNotice: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.pale, padding: Spacing.md, borderRadius: BorderRadius.sm, marginTop: Spacing.base, gap: 10 },
+  sellerNoticeText: { flex: 1, fontSize: 13, color: Colors.ink, lineHeight: 19, fontWeight: '500' },
 });

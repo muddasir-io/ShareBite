@@ -10,8 +10,17 @@ import Button from '../components/Button';
 import Input from '../components/Input';
 import { Ionicons } from '@expo/vector-icons';
 import LiveFoodCamera from '../components/LiveFoodCamera';
+import { CalendarPickerModal, TimePickerModal } from '../components/DateTimePickerModal';
 
 const CATEGORIES = ['Bakery & Cafe', 'Meals', 'Snacks', 'Drinks', 'Groceries'];
+
+function formatTimeLabel(t) {
+  if (!t || !/^\d{1,2}:\d{2}$/.test(t)) return t || 'Select time';
+  const [h, m] = t.split(':').map(Number);
+  const period = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+}
 
 export default function AddFoodScreen({ isTabScreen = false }) {
   const router = useRouter();
@@ -36,6 +45,9 @@ export default function AddFoodScreen({ isTabScreen = false }) {
   const [initialLoading, setInitialLoading] = useState(isEditMode);
   const [photoUri, setPhotoUri] = useState(null);
   const [showCat, setShowCat] = useState(false);
+  const [showExpiryPicker, setShowExpiryPicker] = useState(false);
+  const [showStartTimePicker, setShowStartTimePicker] = useState(false);
+  const [showEndTimePicker, setShowEndTimePicker] = useState(false);
 
   useEffect(() => {
     if (!isEditMode) return;
@@ -135,7 +147,7 @@ export default function AddFoodScreen({ isTabScreen = false }) {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={isTabScreen ? ['top', 'left', 'right'] : undefined}>
       <View style={styles.headerBar}>
         {isTabScreen ? (
           <View style={styles.backBtn} />
@@ -176,14 +188,63 @@ export default function AddFoodScreen({ isTabScreen = false }) {
         </>}
 
         <Input label="Quantity" placeholder="e.g. 10" value={quantity} onChangeText={setQuantity} keyboardType="numeric" />
-        <Input label="Pickup time start" placeholder="17:00" value={pickupStart} onChangeText={setPickupStart} />
-        <Input label="Pickup time end" placeholder="19:00" value={pickupEnd} onChangeText={setPickupEnd} />
-        <Input label="Expiry date" placeholder="2026-11-30" value={expiryDate} onChangeText={setExpiryDate} />
+
+        <Text style={styles.label}>Pickup time window</Text>
+        <View style={styles.timeRow}>
+          <TouchableOpacity style={[styles.picker, styles.timePickerBtn]} onPress={() => setShowStartTimePicker(true)}>
+            <View style={styles.pickerLeft}>
+              <Ionicons name="time-outline" size={18} color={Colors.primaryGreen} />
+              <Text style={styles.pickerText}>{formatTimeLabel(pickupStart)}</Text>
+            </View>
+            <Text style={styles.pickerSubTag}>Start</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.picker, styles.timePickerBtn]} onPress={() => setShowEndTimePicker(true)}>
+            <View style={styles.pickerLeft}>
+              <Ionicons name="time-outline" size={18} color={Colors.orange} />
+              <Text style={styles.pickerText}>{formatTimeLabel(pickupEnd)}</Text>
+            </View>
+            <Text style={styles.pickerSubTag}>End</Text>
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.label}>Expiry date</Text>
+        <TouchableOpacity style={styles.picker} onPress={() => setShowExpiryPicker(true)}>
+          <View style={styles.pickerLeft}>
+            <Ionicons name="calendar-outline" size={18} color={Colors.primaryGreen} />
+            <Text style={[styles.pickerText, !expiryDate && { color: Colors.muted }]}>
+              {expiryDate || 'Select expiry date'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-down" size={18} color={Colors.muted} />
+        </TouchableOpacity>
+
         <Input label="Storage info" placeholder="e.g. Keep refrigerated" value={storageInfo} onChangeText={setStorageInfo} />
 
         <Button title={isEditMode ? 'Save Changes' : 'Publish Listing'} onPress={handlePublish} loading={loading} />
         <View style={{ height: 24 }} />
       </ScrollView>
+
+      <CalendarPickerModal
+        visible={showExpiryPicker}
+        value={expiryDate}
+        title="Select Expiry Date"
+        onSelect={setExpiryDate}
+        onClose={() => setShowExpiryPicker(false)}
+      />
+      <TimePickerModal
+        visible={showStartTimePicker}
+        value={pickupStart}
+        title="Pickup Start Time"
+        onSelect={setPickupStart}
+        onClose={() => setShowStartTimePicker(false)}
+      />
+      <TimePickerModal
+        visible={showEndTimePicker}
+        value={pickupEnd}
+        title="Pickup End Time"
+        onSelect={setPickupEnd}
+        onClose={() => setShowEndTimePicker(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -198,7 +259,11 @@ const styles = StyleSheet.create({
   imgText: { fontSize: 13, color: Colors.muted, marginTop: 4 },
   label: { fontSize: 14, fontWeight: '500', color: Colors.ink, marginBottom: 8 },
   picker: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: Colors.white, borderRadius: BorderRadius.sm, borderWidth: 1.5, borderColor: Colors.line, paddingHorizontal: Spacing.base, paddingVertical: 14, marginBottom: Spacing.base },
+  pickerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   pickerText: { fontSize: 16, color: Colors.ink },
+  pickerSubTag: { fontSize: 12, fontWeight: '600', color: Colors.muted },
+  timeRow: { flexDirection: 'row', gap: 10 },
+  timePickerBtn: { flex: 1 },
   dropdown: { backgroundColor: Colors.white, borderRadius: BorderRadius.sm, borderWidth: 1, borderColor: Colors.line, marginTop: -12, marginBottom: Spacing.base, ...Shadows.card },
   dropItem: { padding: 12, borderBottomWidth: 1, borderBottomColor: Colors.line },
   dropText: { fontSize: 15, color: Colors.ink },

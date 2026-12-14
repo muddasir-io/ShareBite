@@ -190,6 +190,24 @@ export async function uploadFoodImage(photoUri, userId) {
   return publicData.publicUrl;
 }
 
+export async function uploadAvatarImage(photoUri, userId) {
+  if (!photoUri || !userId) throw new Error('Select a profile photo and sign in first.');
+  const response = await fetch(photoUri);
+  if (!response.ok) throw new Error('Could not read the selected photo.');
+  const arrayBuffer = await response.arrayBuffer();
+  if (!arrayBuffer || arrayBuffer.byteLength === 0) throw new Error('Selected photo is empty.');
+  const path = `${userId}/avatar-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+  const { data, error } = await supabase.storage.from('food-images').upload(path, arrayBuffer, {
+    contentType: 'image/jpeg',
+    cacheControl: '3600',
+    upsert: false,
+  });
+  if (error) throw new Error(`Profile photo upload failed: ${error.message}`);
+  const { data: publicData } = supabase.storage.from('food-images').getPublicUrl(data.path);
+  if (!publicData?.publicUrl) throw new Error('Profile photo uploaded but its public URL could not be created.');
+  return publicData.publicUrl;
+}
+
 export async function createFoodListing(listing) {
   const payload = {};
   Object.entries(listing).forEach(([key, value]) => {

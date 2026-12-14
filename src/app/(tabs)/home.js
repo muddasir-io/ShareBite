@@ -15,6 +15,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { location } = useLocation();
+  const isSeller = user?.role === 'seller' || user?.role === 'both';
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [listings, setListings] = useState([]);
 
@@ -67,9 +68,16 @@ export default function HomeScreen() {
           </View>
           <Text style={styles.infoText}>{item.quantityAvailable} left · Save {item.discount}%</Text>
           <Text style={styles.pickupText}>Pickup today{'\n'}{fmtTime(item.pickupTimeStart)}–{fmtTime(item.pickupTimeEnd)}</Text>
-          <TouchableOpacity style={[styles.reserveBtn, isDonation && { backgroundColor: Colors.orange }]}
+          <TouchableOpacity
+            style={[
+              styles.reserveBtn,
+              !isSeller && isDonation && { backgroundColor: Colors.orange },
+              isSeller && { backgroundColor: Colors.pale },
+            ]}
             onPress={() => router.push(`/product-details?id=${item.id}`)}>
-            <Text style={styles.reserveBtnText}>{isDonation ? 'Claim free' : 'Reserve'}</Text>
+            <Text style={[styles.reserveBtnText, isSeller && { color: Colors.primaryGreen }]}>
+              {isSeller ? 'View details' : (isDonation ? 'Claim free' : 'Reserve')}
+            </Text>
           </TouchableOpacity>
         </View>
       </TouchableOpacity>
@@ -78,7 +86,7 @@ export default function HomeScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={Colors.primaryGreen} />
           <Text style={styles.loadingText}>Finding fresh deals near you...</Text>
@@ -88,7 +96,7 @@ export default function HomeScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primaryGreen} />}>
         {/* Location Bar */}
         <TouchableOpacity style={styles.locationBar} onPress={() => router.push('/location-picker')}>

@@ -42,7 +42,7 @@ export default function OrdersScreen() {
 
   if (isGuest || !user) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <Text style={styles.header}>My orders</Text>
         <View style={styles.emptyView}>
           <Ionicons name="log-in-outline" size={48} color={Colors.muted} />
@@ -55,7 +55,7 @@ export default function OrdersScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <Text style={styles.header}>My orders</Text>
       {/* Tabs */}
       <View style={styles.tabRow}>

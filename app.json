@@ -19,6 +19,13 @@
           "microphonePermission": "ShareBite does not record audio.",
           "recordAudioAndroid": false
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "ShareBite uses your photo library so you can choose a profile picture.",
+          "cameraPermission": "ShareBite uses your camera so you can take a profile picture."
+        }
       ]
     ],
     "ios": {

@@ -10,6 +10,7 @@ import Button from '../components/Button';
 import Input from '../components/Input';
 import { Ionicons } from '@expo/vector-icons';
 import LiveFoodCamera from '../components/LiveFoodCamera';
+import { CalendarPickerModal } from '../components/DateTimePickerModal';
 import { uploadFoodImage } from '../database/database';
 
 const CATEGORIES = ['Bakery & Cafe', 'Meals', 'Snacks', 'Drinks', 'Groceries'];
@@ -27,6 +28,7 @@ export default function DonateFoodScreen() {
   const [loading, setLoading] = useState(false);
   const [photoUri, setPhotoUri] = useState(null);
   const [showCatPicker, setShowCatPicker] = useState(false);
+  const [showExpiryPicker, setShowExpiryPicker] = useState(false);
 
   const handleSubmit = async () => {
     if (!name.trim()) { Alert.alert('Error', 'Please enter food name.'); return; }
@@ -79,13 +81,29 @@ export default function DonateFoodScreen() {
         )}
 
         <Input label="Quantity available" placeholder="e.g. 10 packs" value={quantity} onChangeText={setQuantity} keyboardType="numeric" />
-        <Input label="Expiry date" placeholder="30 Nov 2026" value={expiryDate} onChangeText={setExpiryDate} />
+        <Text style={styles.label}>Expiry date</Text>
+        <TouchableOpacity style={styles.picker} onPress={() => setShowExpiryPicker(true)}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Ionicons name="calendar-outline" size={18} color={Colors.primaryGreen} />
+            <Text style={[styles.pickerText, !expiryDate && { color: Colors.muted }]}>
+              {expiryDate || 'Select expiry date'}
+            </Text>
+          </View>
+          <Ionicons name="chevron-down" size={18} color={Colors.muted} />
+        </TouchableOpacity>
         <Input label="Pickup information" placeholder="e.g. Pickup today 5-7 PM" value={pickupInfo} onChangeText={setPickupInfo} />
         <Input label="Storage information" placeholder="e.g. Keep refrigerated" value={storageInfo} onChangeText={setStorageInfo} />
 
         <Button title="Submit donation" onPress={handleSubmit} loading={loading} />
         <View style={{ height: 24 }} />
       </ScrollView>
+      <CalendarPickerModal
+        visible={showExpiryPicker}
+        value={expiryDate}
+        title="Select Expiry Date"
+        onSelect={setExpiryDate}
+        onClose={() => setShowExpiryPicker(false)}
+      />
     </SafeAreaView>
   );
 }

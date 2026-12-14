@@ -27,10 +27,12 @@ export default function CheckoutScreen() {
     })();
   }, [listingId]);
 
+  const isSeller = user?.role === 'seller' || user?.role === 'both';
   const isDonation = !!listing?.isFreedonation;
   const fmtTime = (t) => { if (!t) return ''; const [h] = t.split(':').map(Number); return `${h > 12 ? h - 12 : h || 12} ${h >= 12 ? 'PM' : 'AM'}`; };
 
   const handleConfirm = async () => {
+    if (isSeller) { Alert.alert('Seller View-Only', 'Seller accounts cannot reserve or claim food.'); return; }
     if (submitting) return;
     setSubmitting(true);
     try {

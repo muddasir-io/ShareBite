@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants/theme';
@@ -24,7 +24,7 @@ export default function ProfileScreen() {
 
   if (!isAuthenticated || isGuest) {
     return (
-      <SafeAreaView style={styles.container}>
+      <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <Text style={styles.header}>Profile</Text>
         <View style={styles.guestView}>
           <Ionicons name="person-circle-outline" size={64} color={Colors.muted} />
@@ -38,17 +38,30 @@ export default function ProfileScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <ScrollView>
         <Text style={styles.header}>Profile</Text>
         {/* User Info */}
-        <View style={styles.userCard}>
-          <View style={styles.avatar}><Text style={styles.avatarText}>{user.fullName?.charAt(0)?.toUpperCase() || 'U'}</Text></View>
-          <View>
-            <Text style={styles.userName}>{user.fullName}</Text>
-            <Text style={styles.userPhone}>{user.phone}</Text>
+        <TouchableOpacity style={styles.userCard} onPress={() => router.push('/profile-edit')} activeOpacity={0.8}>
+          <View style={styles.avatarWrap}>
+            <View style={styles.avatar}>
+              {user.avatarUrl ? (
+                <Image source={{ uri: user.avatarUrl }} style={styles.avatarImage} />
+              ) : (
+                <Text style={styles.avatarText}>{user.fullName?.charAt(0)?.toUpperCase() || 'U'}</Text>
+              )}
+            </View>
+            <View style={styles.cameraBadge}>
+              <Ionicons name="camera" size={12} color={Colors.white} />
+            </View>
           </View>
-        </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.userName}>{user.fullName}</Text>
+            <Text style={styles.userPhone}>{user.phone || user.email}</Text>
+            <Text style={styles.editPhotoHint}>Tap to edit profile & photo</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={Colors.muted} />
+        </TouchableOpacity>
 
         {/* Seller Dashboard Link */}
         {isSeller && (
@@ -100,10 +113,14 @@ const styles = StyleSheet.create({
   guestTitle: { fontSize: 18, fontWeight: '600', color: Colors.ink, marginTop: 12 },
   guestSub: { fontSize: 14, color: Colors.muted, textAlign: 'center', marginTop: 4 },
   userCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white, marginHorizontal: Spacing.base, marginTop: Spacing.base, padding: Spacing.base, borderRadius: BorderRadius.sm, ...Shadows.card },
-  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: Colors.primaryGreen, justifyContent: 'center', alignItems: 'center', marginRight: Spacing.md },
+  avatarWrap: { position: 'relative', marginRight: Spacing.md },
+  avatar: { width: 56, height: 56, borderRadius: 28, backgroundColor: Colors.primaryGreen, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  avatarImage: { width: '100%', height: '100%' },
+  cameraBadge: { position: 'absolute', bottom: -2, right: -2, width: 22, height: 22, borderRadius: 11, backgroundColor: Colors.orange, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: Colors.white },
   avatarText: { color: Colors.white, fontSize: 24, fontWeight: '700' },
   userName: { fontSize: 18, fontWeight: '700', color: Colors.ink },
   userPhone: { fontSize: 14, color: Colors.muted, marginTop: 2 },
+  editPhotoHint: { fontSize: 12, color: Colors.primaryGreen, fontWeight: '500', marginTop: 2 },
   sellerBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.primaryGreen, marginHorizontal: Spacing.base, marginTop: Spacing.sm, padding: Spacing.base, borderRadius: BorderRadius.sm },
   sellerBannerText: { flex: 1, color: Colors.white, fontSize: 16, fontWeight: '600', marginLeft: 12 },
   donateBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.pale, marginHorizontal: Spacing.base, marginTop: Spacing.sm, padding: Spacing.base, borderRadius: BorderRadius.sm },
