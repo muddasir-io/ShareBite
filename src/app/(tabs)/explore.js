@@ -116,7 +116,6 @@ export default function ExploreScreen() {
           initialNumToRender={4}
           maxToRenderPerBatch={4}
           windowSize={5}
-          removeClippedSubviews
           contentContainerStyle={{ paddingBottom: 20 }}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(true); }} tintColor={Colors.primaryGreen} />} />
       )}

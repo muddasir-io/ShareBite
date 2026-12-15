@@ -19,6 +19,17 @@ export function NotificationProvider({ children }) {
   const [unreadCount, setUnreadCount] = useState(0);
   const promptedOrdersRef = useRef(new Set());
   const acknowledgedOrdersRef = useRef(new Set());
+  const isCheckingTimeoutRef = useRef(false);
+  const currentUserIdRef = useRef(null);
+
+  useEffect(() => {
+    if (currentUserIdRef.current !== user?.id) {
+      currentUserIdRef.current = user?.id || null;
+      promptedOrdersRef.current.clear();
+      acknowledgedOrdersRef.current.clear();
+      isCheckingTimeoutRef.current = false;
+    }
+  }, [user?.id]);
 
   const loadNotifications = useCallback(async () => {
     if (!user?.id) {
@@ -50,19 +61,19 @@ export function NotificationProvider({ children }) {
   }, [loadNotifications]);
 
   const checkPickupTimeouts = useCallback(async () => {
-    if (!user?.id) return;
+    if (!user?.id || isCheckingTimeoutRef.current) return;
+    isCheckingTimeoutRef.current = true;
     try {
       const activeOrders = await getUserReservations(user.id, 'active');
       const now = Date.now();
       for (const order of activeOrders || []) {
-        if (!order.createdAt || !order.orderId) continue;
+        if (!order?.createdAt || !order?.orderId) continue;
         if (acknowledgedOrdersRef.current.has(order.orderId) || promptedOrdersRef.current.has(order.orderId)) {
           continue;
         }
         const deadline = new Date(order.createdAt).getTime() + PICKUP_WINDOW_MS;
         if (now >= deadline) {
           promptedOrdersRef.current.add(order.orderId);
-          // Save an in-app notification so it also appears in the bell badge & list
           try {
             await createNotification(
               user.id,
@@ -105,20 +116,26 @@ export function NotificationProvider({ children }) {
       }
     } catch (error) {
       console.error('Error checking pickup timeouts:', error);
+    } finally {
+      isCheckingTimeoutRef.current = false;
     }
   }, [user, loadNotifications, acknowledgeOrderTimeout, cancelTimedOutOrder]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
+    const notifTimer = setTimeout(() => {
       loadNotifications();
-      checkPickupTimeouts();
     }, 0);
+    // Delay timeout alert slightly so login/navigation transitions finish first
+    const timeoutTimer = setTimeout(() => {
+      checkPickupTimeouts();
+    }, 1500);
     const interval = setInterval(() => {
       loadNotifications();
       checkPickupTimeouts();
     }, 30000);
     return () => {
-      clearTimeout(timer);
+      clearTimeout(notifTimer);
+      clearTimeout(timeoutTimer);
       clearInterval(interval);
     };
   }, [loadNotifications, checkPickupTimeouts]);

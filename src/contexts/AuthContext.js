@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { getUserById, invalidateProfileCache } from '../database/database';
+import { clearAllCache } from '../utils/cache';
 
 const AuthContext = createContext(null);
 
@@ -183,6 +184,7 @@ export function AuthProvider({ children }) {
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
     await AsyncStorage.removeItem('guestMode');
+    clearAllCache();
     setUser(null);
     setIsGuest(false);
   }
