@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, TextInput, ActivityIndicator, RefreshControl, Image } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants/theme';
 import { getFoodListings } from '../../database/database';
 import { useAuth } from '../../contexts/AuthContext';
-import LazyImage from '../../components/LazyImage';
 import { Ionicons } from '@expo/vector-icons';
 
 const CATEGORIES = ['All', 'Meals', 'Snacks', 'Drinks', 'Bakery & Cafe', 'Groceries'];
@@ -20,15 +19,15 @@ export default function ExploreScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadData = useCallback(async (forceRefresh = false) => {
+  const loadData = useCallback(async () => {
     try {
-      const data = await getFoodListings(category === 'All' ? null : category, search || null, { forceRefresh });
+      const data = await getFoodListings(category === 'All' ? null : category, search || null);
       setListings(data || []);
     } catch (err) { console.error(err); }
     finally { setLoading(false); setRefreshing(false); }
   }, [category, search]);
 
-  useEffect(() => { setLoading(true); loadData(false); }, [loadData]);
+  useEffect(() => { setLoading(true); loadData(); }, [loadData]);
 
   const fmtTime = (t) => {
     if (!t) return '';
@@ -36,19 +35,16 @@ export default function ExploreScreen() {
     return `${h > 12 ? h - 12 : h || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h >= 12 ? 'PM' : 'AM'}`;
   };
 
-  const renderItem = ({ item, index }) => {
+  const renderItem = ({ item }) => {
     const isDonation = item.isFreedonation === 1 || item.discountedPrice === 0;
     return (
       <TouchableOpacity style={styles.card} onPress={() => router.push(`/product-details?id=${item.id}`)} activeOpacity={0.7}>
         <View style={styles.cardImage}>
-          <LazyImage
-            uri={item.imageUrl}
-            width="100%"
-            height={190}
-            resizeMode="contain"
-            lazy={index >= 2}
-            placeholder={<Ionicons name="nutrition-outline" size={32} color={Colors.primaryGreen} />}
-          />
+          {item.imageUrl ? (
+            <Image source={{ uri: item.imageUrl }} style={styles.cardImageContent} resizeMode="contain" />
+          ) : (
+            <Ionicons name="nutrition-outline" size={32} color={Colors.primaryGreen} />
+          )}
           {isDonation && <View style={[styles.badge, { backgroundColor: Colors.primaryGreen }]}><Text style={styles.badgeText}>FREE DONATION</Text></View>}
           {!isDonation && item.discount > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{item.discount}% OFF</Text></View>}
         </View>
@@ -113,11 +109,8 @@ export default function ExploreScreen() {
         </View>
       ) : (
         <FlatList data={listings} renderItem={renderItem} keyExtractor={(i) => String(i.id)}
-          initialNumToRender={4}
-          maxToRenderPerBatch={4}
-          windowSize={5}
           contentContainerStyle={{ paddingBottom: 20 }}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(true); }} tintColor={Colors.primaryGreen} />} />
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(); }} tintColor={Colors.primaryGreen} />} />
       )}
     </SafeAreaView>
   );

@@ -1,24 +1,4 @@
 import { supabase } from '../lib/supabase';
-import {
-  CACHE_TTL,
-  getCached,
-  setCached,
-  invalidateCache,
-  invalidateCachePrefix,
-} from '../utils/cache';
-
-export function invalidateProfileCache(userId) {
-  if (userId) invalidateCache(`profile:${userId}`);
-}
-
-export function invalidateListingCaches() {
-  invalidateCachePrefix('listings:');
-  invalidateCachePrefix('listing:');
-  invalidateCachePrefix('donations:');
-  invalidateCachePrefix('sellerListings:');
-  invalidateCachePrefix('sellerDonations:');
-  invalidateCache('nearbyStores');
-}
 
 const throwIfError = ({ data, error }) => {
   if (error) throw error;
@@ -107,7 +87,6 @@ const reservationFromRow = (r) => {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     ...(f ? {
-      sellerId: f.sellerId,
       foodName: f.name,
       storeName: f.storeName,
       originalPrice: f.originalPrice,
@@ -157,70 +136,39 @@ export async function loginUser(phone, password) {
   return getUserById(data.user.id);
 }
 
-export async function getUserById(id, { forceRefresh = false } = {}) {
+export async function getUserById(id) {
   if (!id) return null;
-  const cacheKey = `profile:${id}`;
-  if (!forceRefresh) {
-    const cached = getCached(cacheKey);
-    if (cached) return cached;
-  }
   const { data, error } = await supabase.from('profiles').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
-  return setCached(cacheKey, profileFromRow(data), CACHE_TTL.LONG);
+  return profileFromRow(data);
 }
 
-export async function getFoodListings(category = null, searchQuery = null, { forceRefresh = false } = {}) {
-  const normalizedSearch = searchQuery?.trim() || '';
-  const cacheKey = `listings:${category || 'All'}:${normalizedSearch}`;
-  if (!forceRefresh && !normalizedSearch) {
-    const cached = getCached(cacheKey);
-    if (cached) return cached;
-  }
+export async function getFoodListings(category = null, searchQuery = null) {
   let query = supabase.from('food_listings').select('*').eq('is_active', true)
     .eq('status', 'active').gt('quantity_available', 0).gte('expiry_date', new Date().toISOString())
     .order('created_at', { ascending: false });
   if (category && category !== 'All') query = query.eq('category', category);
-  if (normalizedSearch) {
-    const term = normalizedSearch.replace(/[,%()]/g, ' ');
+  if (searchQuery?.trim()) {
+    const term = searchQuery.trim().replace(/[,%()]/g, ' ');
     query = query.or(`title.ilike.%${term}%,description.ilike.%${term}%,store_name.ilike.%${term}%`);
   }
-  const result = (throwIfError(await query) || []).map(listingFromRow);
-  if (!normalizedSearch) setCached(cacheKey, result, CACHE_TTL.MEDIUM);
-  return result;
+  return (throwIfError(await query) || []).map(listingFromRow);
 }
 
-export async function getFoodListingById(id, { forceRefresh = false } = {}) {
-  if (!id) return null;
-  const cacheKey = `listing:${id}`;
-  if (!forceRefresh) {
-    const cached = getCached(cacheKey);
-    if (cached) return cached;
-  }
-  const result = listingFromRow(throwIfError(await supabase.from('food_listings').select('*').eq('id', id).maybeSingle()));
-  return setCached(cacheKey, result, CACHE_TTL.MEDIUM);
+export async function getFoodListingById(id) {
+  return listingFromRow(throwIfError(await supabase.from('food_listings').select('*').eq('id', id).maybeSingle()));
 }
 
-export async function getDonationListings({ forceRefresh = false } = {}) {
-  const cacheKey = 'donations:all';
-  if (!forceRefresh) {
-    const cached = getCached(cacheKey);
-    if (cached) return cached;
-  }
+export async function getDonationListings() {
   const rows = throwIfError(await supabase.from('food_listings').select('*').eq('is_free_donation', true)
     .eq('is_active', true).eq('status', 'active').gt('quantity_available', 0)
     .gte('expiry_date', new Date().toISOString()).order('created_at', { ascending: false }));
-  return setCached(cacheKey, (rows || []).map(listingFromRow), CACHE_TTL.MEDIUM);
+  return (rows || []).map(listingFromRow);
 }
 
-export async function getSellerListings(sellerId, { forceRefresh = false } = {}) {
-  if (!sellerId) return [];
-  const cacheKey = `sellerListings:${sellerId}`;
-  if (!forceRefresh) {
-    const cached = getCached(cacheKey);
-    if (cached) return cached;
-  }
+export async function getSellerListings(sellerId) {
   const rows = throwIfError(await supabase.from('food_listings').select('*').eq('seller_id', sellerId).order('created_at', { ascending: false }));
-  return setCached(cacheKey, (rows || []).map(listingFromRow), CACHE_TTL.SHORT);
+  return (rows || []).map(listingFromRow);
 }
 
 
@@ -278,7 +226,6 @@ export async function createFoodListing(listing) {
   payload.is_active = true;
   payload.status = 'active';
   const row = throwIfError(await supabase.from('food_listings').insert(payload).select('id').single());
-  invalidateListingCaches();
   return row.id;
 }
 
@@ -286,7 +233,6 @@ export async function updateListingQuantity(listingId, quantityReduced) {
   const row = throwIfError(await supabase.from('food_listings').select('quantity_available').eq('id', listingId).single());
   if (Number(row.quantity_available) < quantityReduced) throw new Error('Not enough quantity available');
   throwIfError(await supabase.from('food_listings').update({ quantity_available: Number(row.quantity_available) - quantityReduced }).eq('id', listingId));
-  invalidateListingCaches();
 }
 
 export async function updateListing(id, updates) {
@@ -304,15 +250,11 @@ export async function updateListing(id, updates) {
   }
   if (!Object.keys(payload).length) return;
   throwIfError(await supabase.from('food_listings').update(payload).eq('id', id));
-  invalidateListingCaches();
 }
 
 export async function deleteListing(id) {
   const { error } = await supabase.from('food_listings').delete().eq('id', id);
-  if (!error) {
-    invalidateListingCaches();
-    return;
-  }
+  if (!error) return;
   // If reservations reference this listing (FK violation), deactivate it instead of failing.
   if (error.code === '23503') {
     throwIfError(
@@ -321,7 +263,6 @@ export async function deleteListing(id) {
         .update({ is_active: false, status: 'inactive' })
         .eq('id', id)
     );
-    invalidateListingCaches();
     return;
   }
   throw error;
@@ -332,7 +273,6 @@ export async function createReservation(userId, listingId, quantity, totalPrice,
     p_listing_id: listingId, p_quantity: quantity, p_total_price: totalPrice, p_payment_method: String(paymentMethod || 'cash').toLowerCase(),
   });
   if (error) throw error;
-  invalidateListingCaches();
   return data;
 }
 
@@ -346,66 +286,22 @@ export async function getUserReservations(userId, status = null) {
 export async function getSellerReservations(sellerId) {
   const rows = throwIfError(await supabase.from('reservations').select('*, food_listings!inner(*)')
     .eq('food_listings.seller_id', sellerId).order('created_at', { ascending: false }));
-  if (!rows?.length) return [];
-
-  // Batch-load buyer profiles in a single query instead of N+1 per-row queries.
-  const buyerIds = [...new Set(rows.map((r) => r.buyer_id).filter(Boolean))];
-  const buyerMap = new Map();
-  if (buyerIds.length > 0) {
-    const buyers = throwIfError(await supabase.from('profiles').select('id,full_name,phone').in('id', buyerIds));
-    (buyers || []).forEach((b) => buyerMap.set(b.id, b));
-  }
-
-  return rows.map((row) => {
+  return Promise.all((rows || []).map(async (row) => {
     const reservation = reservationFromRow(row);
-    const buyer = buyerMap.get(row.buyer_id);
+    const buyer = throwIfError(await supabase.from('profiles').select('full_name,phone').eq('id', row.buyer_id).maybeSingle());
     reservation.buyerName = buyer?.full_name || 'ShareBite member';
     reservation.buyerPhone = buyer?.phone || '';
     return reservation;
-  });
+  }));
 }
 
 export async function updateReservationStatus(orderId, newStatus) {
-  if (newStatus === 'collected') {
-    const [{ data: authData }, existing] = await Promise.all([
-      supabase.auth.getUser(),
-      supabase.from('reservations').select('buyer_id, food_listings(seller_id)').eq('order_id', orderId).maybeSingle(),
-    ]);
-    const currentUserId = authData?.user?.id;
-    const row = existing?.data;
-    if (row && currentUserId && row.buyer_id === currentUserId) {
-      throw new Error('You cannot collect your own order.');
-    }
-    if (row && row.food_listings?.seller_id && row.buyer_id === row.food_listings.seller_id) {
-      throw new Error('A user cannot collect an order for their own listing.');
-    }
-  }
   const { data, error } = await supabase.rpc('sharebite_update_reservation_status', {
     p_order_id: orderId,
     p_new_status: newStatus,
   });
   if (error) throw error;
-  invalidateListingCaches();
   return data;
-}
-
-export async function updateReservationDetails(orderId, { quantity, paymentMethod }) {
-  const nextQty = Math.max(1, parseInt(quantity, 10) || 1);
-  const { error } = await supabase.rpc('sharebite_edit_reservation', {
-    p_order_id: orderId,
-    p_quantity: nextQty,
-    p_payment_method: paymentMethod ? String(paymentMethod).toLowerCase() : null,
-  });
-  if (error) throw error;
-  invalidateListingCaches();
-}
-
-export async function deleteReservation(orderId) {
-  const { error } = await supabase.rpc('sharebite_delete_reservation', {
-    p_order_id: orderId,
-  });
-  if (error) throw error;
-  invalidateListingCaches();
 }
 
 export async function getReservationByOrderId(orderId) {
@@ -444,7 +340,6 @@ export async function createDonation(donation) {
 export async function claimFreeListing(listingId, quantity = 1) {
   const { data, error } = await supabase.rpc('claim_sharebite_free_listing', { p_listing_id: listingId, p_quantity: quantity });
   if (error) throw error;
-  invalidateListingCaches();
   return data;
 }
 
@@ -473,16 +368,10 @@ export async function getUserDonationClaims(userId) {
   });
 }
 
-export async function getSellerDonations(sellerId, { forceRefresh = false } = {}) {
-  if (!sellerId) return [];
-  const cacheKey = `sellerDonations:${sellerId}`;
-  if (!forceRefresh) {
-    const cached = getCached(cacheKey);
-    if (cached) return cached;
-  }
+export async function getSellerDonations(sellerId) {
   const rows = throwIfError(await supabase.from('food_listings').select('*').eq('seller_id', sellerId)
     .eq('is_free_donation', true).order('created_at', { ascending: false }));
-  return setCached(cacheKey, (rows || []).map(listingFromRow), CACHE_TTL.SHORT);
+  return (rows || []).map(listingFromRow);
 }
 
 export async function createNotification(userId, title, message, type, relatedId) {
@@ -514,38 +403,19 @@ export async function saveStore(userId, storeName, storeDistance, storeRating) {
   const { data: existing, error: lookupError } = await supabase.from('saved_stores').select('id').eq('user_id', userId).eq('store_name', storeName).maybeSingle();
   if (lookupError) throw lookupError;
   if (existing) return existing.id;
-  const id = throwIfError(await supabase.from('saved_stores').insert({ user_id: userId, store_name: storeName, store_distance: storeDistance, store_rating: storeRating }).select('id').single()).id;
-  invalidateCache(`savedStores:${userId}`);
-  return id;
+  return throwIfError(await supabase.from('saved_stores').insert({ user_id: userId, store_name: storeName, store_distance: storeDistance, store_rating: storeRating }).select('id').single()).id;
 }
 
-export async function getSavedStores(userId, { forceRefresh = false } = {}) {
-  if (!userId) return [];
-  const cacheKey = `savedStores:${userId}`;
-  if (!forceRefresh) {
-    const cached = getCached(cacheKey);
-    if (cached) return cached;
-  }
+export async function getSavedStores(userId) {
   const rows = throwIfError(await supabase.from('saved_stores').select('*').eq('user_id', userId).order('created_at', { ascending: false }));
-  return setCached(
-    cacheKey,
-    (rows || []).map(s => ({ id: s.id, userId: s.user_id, storeName: s.store_name, storeDistance: s.store_distance, storeRating: s.store_rating == null ? null : Number(s.store_rating), createdAt: s.created_at })),
-    CACHE_TTL.LONG
-  );
+  return (rows || []).map(s => ({ id: s.id, userId: s.user_id, storeName: s.store_name, storeDistance: s.store_distance, storeRating: s.store_rating == null ? null : Number(s.store_rating), createdAt: s.created_at }));
 }
 
 export async function removeSavedStore(userId, storeName) {
-  const res = throwIfError(await supabase.from('saved_stores').delete().eq('user_id', userId).eq('store_name', storeName));
-  invalidateCache(`savedStores:${userId}`);
-  return res;
+  return throwIfError(await supabase.from('saved_stores').delete().eq('user_id', userId).eq('store_name', storeName));
 }
 
-export async function getNearbyStores({ forceRefresh = false } = {}) {
-  const cacheKey = 'nearbyStores';
-  if (!forceRefresh) {
-    const cached = getCached(cacheKey);
-    if (cached) return cached;
-  }
+export async function getNearbyStores() {
   const rows = throwIfError(await supabase.from('food_listings').select('store_name,store_distance,store_rating,latitude,longitude')
     .eq('is_active', true).gt('quantity_available', 0));
   const stores = new Map();
@@ -555,9 +425,5 @@ export async function getNearbyStores({ forceRefresh = false } = {}) {
     current.listingCount += 1;
     stores.set(r.store_name, current);
   });
-  return setCached(
-    cacheKey,
-    [...stores.values()].sort((a, b) => String(a.storeDistance || '').localeCompare(String(b.storeDistance || ''))),
-    CACHE_TTL.MEDIUM
-  );
+  return [...stores.values()].sort((a, b) => String(a.storeDistance || '').localeCompare(String(b.storeDistance || '')));
 }
