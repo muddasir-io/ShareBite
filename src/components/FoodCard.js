@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Colors, BorderRadius, Spacing, Shadows } from '../constants/theme';
+import LazyImage from './LazyImage';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function FoodCard({
@@ -22,13 +23,18 @@ export default function FoodCard({
     >
       {/* Image placeholder */}
       <View style={[styles.imageContainer, compact && styles.compactImage]}>
-        {item.imageUrl ? (
-          <Image source={{ uri: item.imageUrl }} style={styles.foodPhoto} resizeMode="contain" />
-        ) : (
-          <View style={styles.imagePlaceholder}>
-            <Ionicons name={getCategoryIcon(item.category)} size={compact ? 24 : 32} color={Colors.primaryGreen} />
-          </View>
-        )}
+        <LazyImage
+          uri={item.imageUrl}
+          width="100%"
+          height={compact ? 100 : 140}
+          resizeMode="contain"
+          lazy
+          placeholder={
+            <View style={styles.imagePlaceholder}>
+              <Ionicons name={getCategoryIcon(item.category)} size={compact ? 24 : 32} color={Colors.primaryGreen} />
+            </View>
+          }
+        />
         {item.discount > 0 && !isDonation && (
           <View style={styles.discountBadge}>
             <Text style={styles.discountText}>Save {item.discount}%</Text>

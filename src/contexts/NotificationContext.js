@@ -1,36 +1,147 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { Alert } from 'react-native';
 import { useAuth } from './AuthContext';
-import { getUserNotifications, getUnreadNotificationCount, markNotificationRead } from '../database/database';
+import {
+  getUserNotifications,
+  getUnreadNotificationCount,
+  markNotificationRead,
+  getUserReservations,
+  createNotification,
+  deleteReservation,
+} from '../database/database';
 
 const NotificationContext = createContext(null);
+export const PICKUP_WINDOW_MS = 45 * 60 * 1000; // 45 minutes
 
 export function NotificationProvider({ children }) {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const promptedOrdersRef = useRef(new Set());
+  const acknowledgedOrdersRef = useRef(new Set());
 
   const loadNotifications = useCallback(async () => {
-    if (!user) return;
+    if (!user?.id) {
+      setNotifications([]);
+      setUnreadCount(0);
+      return;
+    }
     try {
-      const notifs = await getUserNotifications(user.id);
-      setNotifications(notifs);
-      const count = await getUnreadNotificationCount(user.id);
-      setUnreadCount(count);
+      const [notifs, count] = await Promise.all([
+        getUserNotifications(user.id),
+        getUnreadNotificationCount(user.id),
+      ]);
+      setNotifications(notifs || []);
+      setUnreadCount(count || 0);
     } catch (error) {
       console.error('Error loading notifications:', error);
     }
   }, [user]);
 
-  useEffect(() => {
-    loadNotifications();
-    // Poll every 30 seconds for new notifications
-    const interval = setInterval(loadNotifications, 30000);
-    return () => clearInterval(interval);
+  const acknowledgeOrderTimeout = useCallback((orderId) => {
+    if (orderId) acknowledgedOrdersRef.current.add(orderId);
+  }, []);
+
+  const cancelTimedOutOrder = useCallback(async (orderId) => {
+    if (!orderId) return;
+    acknowledgedOrdersRef.current.add(orderId);
+    await deleteReservation(orderId);
+    await loadNotifications();
   }, [loadNotifications]);
 
+  const checkPickupTimeouts = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      const activeOrders = await getUserReservations(user.id, 'active');
+      const now = Date.now();
+      for (const order of activeOrders || []) {
+        if (!order.createdAt || !order.orderId) continue;
+        if (acknowledgedOrdersRef.current.has(order.orderId) || promptedOrdersRef.current.has(order.orderId)) {
+          continue;
+        }
+        const deadline = new Date(order.createdAt).getTime() + PICKUP_WINDOW_MS;
+        if (now >= deadline) {
+          promptedOrdersRef.current.add(order.orderId);
+          // Save an in-app notification so it also appears in the bell badge & list
+          try {
+            await createNotification(
+              user.id,
+              '45-Minute Pickup Reminder',
+              `You have not collected "${order.foodName || 'your order'}" (#${order.orderId}) within 45 minutes. Please confirm if you will collect it or cancel.`,
+              'pickup_timeout',
+              order.orderId
+            );
+            await loadNotifications();
+          } catch (_) {
+            // Non-blocking if notification insert fails
+          }
+
+          Alert.alert(
+            '45-Minute Pickup Reminder',
+            `You haven't collected "${order.foodName || 'your order'}" (#${order.orderId}) within 45 minutes. Will you still collect this order?`,
+            [
+              {
+                text: 'I will collect it',
+                onPress: () => {
+                  acknowledgeOrderTimeout(order.orderId);
+                },
+              },
+              {
+                text: "Don't want order",
+                style: 'destructive',
+                onPress: async () => {
+                  try {
+                    await cancelTimedOutOrder(order.orderId);
+                    Alert.alert('Order Cancelled', `Order #${order.orderId} has been cancelled.`);
+                  } catch (err) {
+                    Alert.alert('Error', err?.message || 'Could not cancel order.');
+                  }
+                },
+              },
+            ]
+          );
+          break; // Show one alert at a time
+        }
+      }
+    } catch (error) {
+      console.error('Error checking pickup timeouts:', error);
+    }
+  }, [user, loadNotifications, acknowledgeOrderTimeout, cancelTimedOutOrder]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      loadNotifications();
+      checkPickupTimeouts();
+    }, 0);
+    const interval = setInterval(() => {
+      loadNotifications();
+      checkPickupTimeouts();
+    }, 30000);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(interval);
+    };
+  }, [loadNotifications, checkPickupTimeouts]);
+
+  // Optimistic mark-as-read with rollback on failure
   async function markAsRead(notificationId) {
-    await markNotificationRead(notificationId);
-    await loadNotifications();
+    const prevNotifications = notifications;
+    const prevUnreadCount = unreadCount;
+    const target = notifications.find((n) => n.id === notificationId);
+    if (!target || target.isRead) return;
+
+    setNotifications((curr) =>
+      curr.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n))
+    );
+    setUnreadCount((c) => Math.max(0, c - 1));
+
+    try {
+      await markNotificationRead(notificationId);
+    } catch (error) {
+      setNotifications(prevNotifications);
+      setUnreadCount(prevUnreadCount);
+      Alert.alert('Error', error?.message || 'Could not mark notification as read.');
+    }
   }
 
   return (
@@ -40,6 +151,8 @@ export function NotificationProvider({ children }) {
         unreadCount,
         markAsRead,
         refreshNotifications: loadNotifications,
+        acknowledgeOrderTimeout,
+        cancelTimedOutOrder,
       }}
     >
       {children}

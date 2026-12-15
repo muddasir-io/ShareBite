@@ -4,9 +4,10 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
-import { getSellerListings, getSellerReservations, getSellerDonations, updateReservationStatus, deleteListing } from '../database/database';
+import { getSellerListings, getSellerReservations, getSellerDonations, updateReservationStatus, updateReservationDetails, deleteReservation, deleteListing } from '../database/database';
 import { Ionicons } from '@expo/vector-icons';
 import Button from '../components/Button';
+import EditOrderModal from '../components/EditOrderModal';
 
 export default function SellerDashboardScreen() {
   const router = useRouter();
@@ -15,6 +16,7 @@ export default function SellerDashboardScreen() {
   const [reservations, setReservations] = useState([]);
   const [donations, setDonations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [editingOrder, setEditingOrder] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -41,11 +43,12 @@ export default function SellerDashboardScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
+            const prevListings = listings;
+            setListings((curr) => curr.filter((l) => l.id !== item.id));
             try {
               await deleteListing(item.id);
-              await load();
-              Alert.alert('Deleted', `"${item.name}" has been removed.`);
             } catch (e) {
+              setListings(prevListings);
               Alert.alert('Error', e.message || 'Could not delete listing.');
             }
           },
@@ -55,8 +58,58 @@ export default function SellerDashboardScreen() {
   };
 
   const updateStatus = async (orderId, status) => {
-    try { await updateReservationStatus(orderId, status); load(); Alert.alert('Updated', `Order status updated to ${status}.`); }
-    catch(e) { Alert.alert('Error', e.message); }
+    const prevReservations = reservations;
+    setReservations((curr) =>
+      curr.map((r) => (r.orderId === orderId ? { ...r, status } : r))
+    );
+    try {
+      await updateReservationStatus(orderId, status);
+      Alert.alert('Updated', `Order status updated to ${status}. Buyer has been notified.`);
+    } catch (e) {
+      setReservations(prevReservations);
+      Alert.alert('Error', e.message);
+    }
+  };
+
+  const handleSaveOrderEdit = async (updates) => {
+    if (!editingOrder) return;
+    const target = editingOrder;
+    const prevReservations = reservations;
+    setEditingOrder(null);
+    setReservations((curr) =>
+      curr.map((r) => (r.orderId === target.orderId ? { ...r, ...updates } : r))
+    );
+    try {
+      await updateReservationDetails(target.orderId, updates);
+      await load();
+    } catch (e) {
+      setReservations(prevReservations);
+      Alert.alert('Update failed', e.message || 'Could not update order.');
+    }
+  };
+
+  const handleDeleteOrder = (item) => {
+    Alert.alert(
+      'Delete Order',
+      `Delete reservation #${item.orderId} for "${item.foodName}"?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            const prevReservations = reservations;
+            setReservations((curr) => curr.filter((r) => r.orderId !== item.orderId));
+            try {
+              await deleteReservation(item.orderId);
+            } catch (e) {
+              setReservations(prevReservations);
+              Alert.alert('Delete failed', e.message || 'Could not delete order.');
+            }
+          },
+        },
+      ]
+    );
   };
 
   if (loading) return <SafeAreaView style={styles.container}><View style={styles.center}><ActivityIndicator size="large" color={Colors.primaryGreen} /></View></SafeAreaView>;
@@ -127,35 +180,63 @@ export default function SellerDashboardScreen() {
         {/* Recent Reservations */}
         <Text style={styles.sectionTitle}>Recent Reservations</Text>
         {activeReservations.length === 0 ? <Text style={styles.emptyText}>No pending reservations.</Text> :
-          activeReservations.slice(0, 5).map((item, i) => (
-            <View key={i} style={styles.reservationCard}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.listingName}>{item.foodName}</Text>
-                <Text style={styles.listingInfo}>{item.buyerName} · Qty: {item.quantity}</Text>
-                <Text style={[styles.listingInfo, { color: Colors.orange }]}>Status: {item.status}</Text>
+          activeReservations.slice(0, 10).map((item, i) => {
+            const isOwnOrder = item.buyerId && user?.id && item.buyerId === user.id;
+            return (
+              <View key={item.orderId || i} style={styles.reservationCard}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.listingName}>{item.foodName}</Text>
+                  <Text style={styles.listingInfo}>{item.buyerName} · Qty: {item.quantity}</Text>
+                  <Text style={[styles.listingInfo, { color: Colors.orange }]}>Status: {item.status}</Text>
+                </View>
+                <View style={styles.actionBtns}>
+                  <View style={styles.listingActions}>
+                    <TouchableOpacity
+                      style={styles.iconActionBtn}
+                      onPress={() => setEditingOrder(item)}
+                      accessibilityLabel="Edit reservation"
+                    >
+                      <Ionicons name="create-outline" size={16} color={Colors.primaryGreen} />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.iconActionBtn, styles.deleteActionBtn]}
+                      onPress={() => handleDeleteOrder(item)}
+                      accessibilityLabel="Delete reservation"
+                    >
+                      <Ionicons name="trash-outline" size={16} color={Colors.error} />
+                    </TouchableOpacity>
+                  </View>
+                  {item.status === 'placed' && (
+                    <TouchableOpacity style={styles.actionBtn} onPress={() => updateStatus(item.orderId, 'preparing')}>
+                      <Text style={styles.actionBtnText}>Preparing</Text>
+                    </TouchableOpacity>
+                  )}
+                  {item.status === 'preparing' && (
+                    <TouchableOpacity style={styles.actionBtn} onPress={() => updateStatus(item.orderId, 'ready')}>
+                      <Text style={styles.actionBtnText}>Ready</Text>
+                    </TouchableOpacity>
+                  )}
+                  {item.status === 'ready' && !isOwnOrder && (
+                    <TouchableOpacity style={[styles.actionBtn, { backgroundColor: Colors.supportingGreen }]} onPress={() => updateStatus(item.orderId, 'collected')}>
+                      <Text style={styles.actionBtnText}>Collected</Text>
+                    </TouchableOpacity>
+                  )}
+                  {item.status === 'ready' && isOwnOrder && (
+                    <Text style={styles.ownOrderNote}>Cannot collect own order</Text>
+                  )}
+                </View>
               </View>
-              <View style={styles.actionBtns}>
-                {item.status === 'placed' && (
-                  <TouchableOpacity style={styles.actionBtn} onPress={() => updateStatus(item.orderId, 'preparing')}>
-                    <Text style={styles.actionBtnText}>Preparing</Text>
-                  </TouchableOpacity>
-                )}
-                {item.status === 'preparing' && (
-                  <TouchableOpacity style={styles.actionBtn} onPress={() => updateStatus(item.orderId, 'ready')}>
-                    <Text style={styles.actionBtnText}>Ready</Text>
-                  </TouchableOpacity>
-                )}
-                {item.status === 'ready' && (
-                  <TouchableOpacity style={[styles.actionBtn, { backgroundColor: Colors.supportingGreen }]} onPress={() => updateStatus(item.orderId, 'collected')}>
-                    <Text style={styles.actionBtnText}>Collected</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            </View>
-          ))
+            );
+          })
         }
         <View style={{ height: 24 }} />
       </ScrollView>
+      <EditOrderModal
+        visible={!!editingOrder}
+        order={editingOrder}
+        onClose={() => setEditingOrder(null)}
+        onSave={handleSaveOrderEdit}
+      />
     </SafeAreaView>
   );
 }
@@ -181,7 +262,8 @@ const styles = StyleSheet.create({
   iconActionBtn: { width: 34, height: 34, borderRadius: 8, backgroundColor: Colors.pale, justifyContent: 'center', alignItems: 'center' },
   deleteActionBtn: { backgroundColor: Colors.error + '15' },
   reservationCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.white, padding: Spacing.md, borderRadius: BorderRadius.sm, marginBottom: 8, ...Shadows.card },
-  actionBtns: { gap: 6 },
+  actionBtns: { gap: 6, alignItems: 'flex-end' },
   actionBtn: { backgroundColor: Colors.primaryGreen, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8 },
   actionBtnText: { color: Colors.white, fontSize: 12, fontWeight: '600' },
+  ownOrderNote: { fontSize: 11, color: Colors.error, fontWeight: '600' },
 });

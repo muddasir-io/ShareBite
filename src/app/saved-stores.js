@@ -20,7 +20,22 @@ export default function SavedStoresScreen() {
   const handleRemove = (name) => {
     Alert.alert('Remove Store', `Remove ${name} from saved?`, [
       { text: 'Cancel' },
-      { text: 'Remove', style: 'destructive', onPress: async () => { await removeSavedStore(user?.id, name); load(); } },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          const prevStores = stores;
+          // Optimistic removal
+          setStores((current) => current.filter((s) => s.storeName !== name));
+          try {
+            await removeSavedStore(user?.id, name);
+          } catch (error) {
+            // Roll back on failure
+            setStores(prevStores);
+            Alert.alert('Remove failed', error.message || 'Could not remove store.');
+          }
+        },
+      },
     ]);
   };
 

@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, ActivityIndicator, RefreshControl, TextInput, Image } from 'react-native';
-import { useRouter } from 'expo-router';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, ActivityIndicator, RefreshControl } from 'react-native';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLocation } from '../../contexts/LocationContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { getFoodListings } from '../../database/database';
 import BrandLogo from '../../components/BrandLogo';
+import LazyImage from '../../components/LazyImage';
 import { Ionicons } from '@expo/vector-icons';
 
 const CATEGORIES = ['All', 'Bakery & Cafe', 'Groceries', 'Meals', 'Snacks', 'Drinks'];
@@ -15,6 +17,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { location } = useLocation();
+  const { unreadCount, refreshNotifications } = useNotifications();
   const isSeller = user?.role === 'seller' || user?.role === 'both';
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [listings, setListings] = useState([]);
@@ -22,9 +25,9 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (forceRefresh = false) => {
     try {
-      const foodData = await getFoodListings(selectedCategory === 'All' ? null : selectedCategory);
+      const foodData = await getFoodListings(selectedCategory === 'All' ? null : selectedCategory, null, { forceRefresh });
       setListings(foodData || []);
     } catch (err) {
       console.error('Error loading data:', err);
@@ -34,20 +37,33 @@ export default function HomeScreen() {
     }
   }, [selectedCategory]);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  useEffect(() => { loadData(false); }, [loadData]);
 
-  const onRefresh = () => { setRefreshing(true); loadData(); };
+  useFocusEffect(
+    useCallback(() => {
+      refreshNotifications();
+    }, [refreshNotifications])
+  );
 
-  const renderFoodCard = ({ item }) => {
+  const onRefresh = () => {
+    setRefreshing(true);
+    loadData(true);
+    refreshNotifications();
+  };
+
+  const renderFoodCard = ({ item, index }) => {
     const isDonation = item.isFreedonation === 1 || item.discountedPrice === 0;
     return (
       <TouchableOpacity style={styles.foodCard} onPress={() => router.push(`/product-details?id=${item.id}`)} activeOpacity={0.7}>
         <View style={styles.foodImage}>
-          {item.imageUrl ? (
-            <Image source={{ uri: item.imageUrl }} style={styles.foodImageContent} resizeMode="contain" />
-          ) : (
-            <Ionicons name={getCatIcon(item.category)} size={28} color={Colors.primaryGreen} />
-          )}
+          <LazyImage
+            uri={item.imageUrl}
+            width="100%"
+            height={190}
+            resizeMode="contain"
+            lazy={index >= 2}
+            placeholder={<Ionicons name={getCatIcon(item.category)} size={28} color={Colors.primaryGreen} />}
+          />
           {item.discount > 0 && !isDonation && (
             <View style={styles.badge}><Text style={styles.badgeText}>Save {item.discount}%</Text></View>
           )}
@@ -98,12 +114,26 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primaryGreen} />}>
-        {/* Location Bar */}
-        <TouchableOpacity style={styles.locationBar} onPress={() => router.push('/location-picker')}>
-          <Ionicons name="location-outline" size={20} color={Colors.primaryGreen} />
-          <Text style={styles.locationText} numberOfLines={1}>{location.isSet ? location.address : 'Select your location'}</Text>
-          <Ionicons name="chevron-down" size={16} color={Colors.muted} />
-        </TouchableOpacity>
+        {/* Top Bar: Location + Notification Bell */}
+        <View style={styles.topRow}>
+          <TouchableOpacity style={styles.locationBar} onPress={() => router.push('/location-picker')}>
+            <Ionicons name="location-outline" size={20} color={Colors.primaryGreen} />
+            <Text style={styles.locationText} numberOfLines={1}>{location.isSet ? location.address : 'Select your location'}</Text>
+            <Ionicons name="chevron-down" size={16} color={Colors.muted} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.notifBtn}
+            onPress={() => router.push('/notifications')}
+            accessibilityLabel="Notifications"
+          >
+            <Ionicons name="notifications-outline" size={22} color={Colors.ink} />
+            {unreadCount > 0 && (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
 
         {/* Search Bar */}
         <TouchableOpacity style={styles.searchBar} onPress={() => router.push('/(tabs)/explore')}>
@@ -165,8 +195,12 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { marginTop: 12, color: Colors.muted, fontSize: 16 },
-  locationBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md, marginHorizontal: Spacing.base, marginTop: Spacing.sm, backgroundColor: Colors.white, borderRadius: BorderRadius.sm, ...Shadows.card },
+  topRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: Spacing.base, marginTop: Spacing.sm, gap: 8 },
+  locationBar: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md, backgroundColor: Colors.white, borderRadius: BorderRadius.sm, ...Shadows.card },
   locationText: { flex: 1, marginLeft: 8, fontSize: 15, fontWeight: '600', color: Colors.ink },
+  notifBtn: { width: 46, height: 46, borderRadius: BorderRadius.sm, backgroundColor: Colors.white, justifyContent: 'center', alignItems: 'center', ...Shadows.card },
+  notifBadge: { position: 'absolute', top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: Colors.error, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
+  notifBadgeText: { color: Colors.white, fontSize: 10, fontWeight: '700' },
   searchBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md, marginHorizontal: Spacing.base, marginTop: Spacing.md, backgroundColor: Colors.white, borderRadius: BorderRadius.sm, borderWidth: 1, borderColor: Colors.line },
   searchText: { marginLeft: 8, fontSize: 15, color: Colors.muted },
   catScroll: { marginTop: Spacing.md },

@@ -6,14 +6,14 @@ import * as ImagePicker from 'expo-image-picker';
 import { Colors, Spacing, BorderRadius, Shadows } from '../constants/theme';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
-import { uploadAvatarImage } from '../database/database';
+import { uploadAvatarImage, invalidateProfileCache } from '../database/database';
 import Input from '../components/Input';
 import Button from '../components/Button';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function ProfileEditScreen() {
   const router = useRouter();
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, setOptimisticUser } = useAuth();
   const [fullName, setFullName] = useState(user?.fullName || '');
   const [avatarUri, setAvatarUri] = useState(user?.avatarUrl || null);
   const [loading, setLoading] = useState(false);
@@ -66,30 +66,37 @@ export default function ProfileEditScreen() {
   };
 
   const save = async () => {
-    if (!fullName.trim()) {
+    const trimmedName = fullName.trim();
+    if (!trimmedName) {
       Alert.alert('Name required', 'Enter your name.');
       return;
     }
+    const prevUser = user;
     setLoading(true);
+    // Optimistically update the user profile immediately
+    setOptimisticUser((curr) => (curr ? { ...curr, fullName: trimmedName, avatarUrl: avatarUri || curr.avatarUrl } : curr));
+    router.back();
+
     try {
-      let nextAvatarUrl = user?.avatarUrl || null;
+      let nextAvatarUrl = prevUser?.avatarUrl || null;
       if (avatarUri && !/^https?:\/\//i.test(avatarUri)) {
-        nextAvatarUrl = await uploadAvatarImage(avatarUri, user.id);
+        nextAvatarUrl = await uploadAvatarImage(avatarUri, prevUser.id);
       }
       const { error } = await supabase
         .from('profiles')
         .update({
-          full_name: fullName.trim(),
+          full_name: trimmedName,
           avatar_url: nextAvatarUrl,
           updated_at: new Date().toISOString(),
         })
-        .eq('id', user.id);
+        .eq('id', prevUser.id);
       if (error) throw error;
+      invalidateProfileCache(prevUser.id);
       await refreshUser();
-      Alert.alert('Profile updated', 'Your profile changes have been saved.');
-      router.back();
     } catch (error) {
-      Alert.alert('Update failed', error.message);
+      // Roll back optimistic state on failure
+      setOptimisticUser(prevUser);
+      Alert.alert('Update failed', error.message || 'Could not save profile changes.');
     } finally {
       setLoading(false);
     }

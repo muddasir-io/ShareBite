@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
-import { getUserById } from '../database/database';
+import { getUserById, invalidateProfileCache } from '../database/database';
 
 const AuthContext = createContext(null);
 
@@ -189,9 +189,14 @@ export function AuthProvider({ children }) {
 
   async function refreshUser() {
     if (!user?.id) return null;
-    const refreshed = await getUserById(user.id);
+    invalidateProfileCache(user.id);
+    const refreshed = await getUserById(user.id, { forceRefresh: true });
     setUser(refreshed);
     return refreshed;
+  }
+
+  function setOptimisticUser(updater) {
+    setUser((prev) => (typeof updater === 'function' ? updater(prev) : updater));
   }
 
   return (
@@ -210,6 +215,7 @@ export function AuthProvider({ children }) {
       continueAsGuest,
       logout,
       refreshUser,
+      setOptimisticUser,
     }}>
       {children}
     </AuthContext.Provider>
