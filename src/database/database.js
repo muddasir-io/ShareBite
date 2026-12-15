@@ -87,6 +87,7 @@ const reservationFromRow = (r) => {
     createdAt: r.created_at,
     updatedAt: r.updated_at,
     ...(f ? {
+      sellerId: f.sellerId,
       foodName: f.name,
       storeName: f.storeName,
       originalPrice: f.originalPrice,
@@ -296,12 +297,43 @@ export async function getSellerReservations(sellerId) {
 }
 
 export async function updateReservationStatus(orderId, newStatus) {
+  if (newStatus === 'collected') {
+    const [{ data: authData }, existing] = await Promise.all([
+      supabase.auth.getUser(),
+      supabase.from('reservations').select('buyer_id, food_listings(seller_id)').eq('order_id', orderId).maybeSingle(),
+    ]);
+    const currentUserId = authData?.user?.id;
+    const row = existing?.data;
+    if (row && currentUserId && row.buyer_id === currentUserId) {
+      throw new Error('You cannot collect your own order.');
+    }
+    if (row && row.food_listings?.seller_id && row.buyer_id === row.food_listings.seller_id) {
+      throw new Error('A user cannot collect an order for their own listing.');
+    }
+  }
   const { data, error } = await supabase.rpc('sharebite_update_reservation_status', {
     p_order_id: orderId,
     p_new_status: newStatus,
   });
   if (error) throw error;
   return data;
+}
+
+export async function updateReservationDetails(orderId, { quantity, paymentMethod }) {
+  const nextQty = Math.max(1, parseInt(quantity, 10) || 1);
+  const { error } = await supabase.rpc('sharebite_edit_reservation', {
+    p_order_id: orderId,
+    p_quantity: nextQty,
+    p_payment_method: paymentMethod ? String(paymentMethod).toLowerCase() : null,
+  });
+  if (error) throw error;
+}
+
+export async function deleteReservation(orderId) {
+  const { error } = await supabase.rpc('sharebite_delete_reservation', {
+    p_order_id: orderId,
+  });
+  if (error) throw error;
 }
 
 export async function getReservationByOrderId(orderId) {

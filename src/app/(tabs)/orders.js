@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
-import { getUserReservations } from '../../database/database';
+import { getUserReservations, updateReservationDetails, deleteReservation } from '../../database/database';
 import { Ionicons } from '@expo/vector-icons';
 import Button from '../../components/Button';
+import EditOrderModal from '../../components/EditOrderModal';
+import { getOrderCountdown } from '../../utils/orderTimer';
 
 export default function OrdersScreen() {
   const router = useRouter();
@@ -15,6 +17,48 @@ export default function OrdersScreen() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [editingOrder, setEditingOrder] = useState(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (tab !== 'active' || orders.length === 0) return;
+    const iv = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, [tab, orders.length]);
+
+  const handleSaveEdit = async (updates) => {
+    if (!editingOrder) return;
+    const target = editingOrder;
+    setEditingOrder(null);
+    try {
+      await updateReservationDetails(target.orderId, updates);
+      await loadOrders();
+    } catch (err) {
+      Alert.alert('Update failed', err.message || 'Could not update order.');
+    }
+  };
+
+  const handleDeleteOrder = (item) => {
+    Alert.alert(
+      'Delete Order',
+      `Are you sure you want to delete order #${item.orderId}?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteReservation(item.orderId);
+              await loadOrders();
+            } catch (err) {
+              Alert.alert('Delete failed', err.message || 'Could not delete order.');
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const loadOrders = useCallback(async () => {
     if (!user) { setLoading(false); return; }
@@ -88,32 +132,66 @@ export default function OrdersScreen() {
               </View>
             </View>
           ) : null}
-          renderItem={({ item }) => (
-            <TouchableOpacity style={styles.orderCard} onPress={() => router.push(`/order-tracking?orderId=${item.orderId}`)}>
-              <View style={styles.orderImage}><Ionicons name="fast-food-outline" size={28} color={Colors.primaryGreen} /></View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.orderName}>{item.foodName}</Text>
-                <Text style={styles.orderStore}>{item.storeName}</Text>
-                <View style={styles.priceRow}>
-                  <Text style={styles.price}>Rs. {item.discountedPrice || item.totalPrice}</Text>
-                  {item.originalPrice > 0 && <Text style={styles.origPrice}> Rs. {item.originalPrice}</Text>}
-                </View>
-                <View style={styles.statusRow}>
-                  <View style={[styles.statusBadge, { backgroundColor: statusColor(item.status) + '20' }]}>
-                    <Text style={[styles.statusText, { color: statusColor(item.status) }]}>{item.status}</Text>
+          renderItem={({ item }) => {
+            const timer = tab === 'active' ? getOrderCountdown(item.createdAt, nowMs) : null;
+            return (
+              <TouchableOpacity style={styles.orderCard} onPress={() => router.push(`/order-tracking?orderId=${item.orderId}`)}>
+                <View style={styles.orderImage}><Ionicons name="fast-food-outline" size={28} color={Colors.primaryGreen} /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.orderName}>{item.foodName}</Text>
+                  <Text style={styles.orderStore}>{item.storeName} · Qty: {item.quantity}</Text>
+                  <View style={styles.priceRow}>
+                    <Text style={styles.price}>Rs. {item.totalPrice ?? item.discountedPrice}</Text>
+                    {item.originalPrice > 0 && <Text style={styles.origPrice}> Rs. {item.originalPrice}</Text>}
                   </View>
-                  {item.discount > 0 && <Text style={styles.savingText}>Save {item.discount}%</Text>}
+                  <View style={styles.statusRow}>
+                    <View style={[styles.statusBadge, { backgroundColor: statusColor(item.status) + '20' }]}>
+                      <Text style={[styles.statusText, { color: statusColor(item.status) }]}>{item.status}</Text>
+                    </View>
+                    {item.discount > 0 && <Text style={styles.savingText}>Save {item.discount}%</Text>}
+                  </View>
+                  {timer && (
+                    <Text style={[styles.timerText, timer.expired && styles.timerExpired]}>
+                      {timer.expired ? '45m elapsed — tap to confirm or cancel' : `Pickup timer: ${timer.label} left`}
+                    </Text>
+                  )}
+                  <Text style={styles.pickupText}>Pickup today {fmtTime(item.pickupTimeEnd)}</Text>
                 </View>
-                <Text style={styles.pickupText}>Pickup today {fmtTime(item.pickupTimeEnd)}</Text>
-              </View>
-              {tab === 'active' && (
-                <TouchableOpacity style={styles.trackBtn} onPress={() => router.push(`/order-tracking?orderId=${item.orderId}`)}>
-                  <Text style={styles.trackBtnText}>Track</Text>
-                </TouchableOpacity>
-              )}
-            </TouchableOpacity>
-          )} />
+                <View style={styles.cardRight}>
+                  <View style={styles.iconActions}>
+                    {tab === 'active' && (
+                      <TouchableOpacity
+                        style={styles.iconBtn}
+                        onPress={() => setEditingOrder(item)}
+                        accessibilityLabel="Edit order"
+                      >
+                        <Ionicons name="create-outline" size={16} color={Colors.primaryGreen} />
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={[styles.iconBtn, styles.deleteBtn]}
+                      onPress={() => handleDeleteOrder(item)}
+                      accessibilityLabel="Delete order"
+                    >
+                      <Ionicons name="trash-outline" size={16} color={Colors.error} />
+                    </TouchableOpacity>
+                  </View>
+                  {tab === 'active' && (
+                    <TouchableOpacity style={styles.trackBtn} onPress={() => router.push(`/order-tracking?orderId=${item.orderId}`)}>
+                      <Text style={styles.trackBtnText}>Track</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </TouchableOpacity>
+            );
+          }} />
       )}
+      <EditOrderModal
+        visible={!!editingOrder}
+        order={editingOrder}
+        onClose={() => setEditingOrder(null)}
+        onSave={handleSaveEdit}
+      />
     </SafeAreaView>
   );
 }
@@ -142,6 +220,12 @@ const styles = StyleSheet.create({
   statusText: { fontSize: 11, fontWeight: '600', textTransform: 'capitalize' },
   savingText: { fontSize: 11, color: Colors.orange, fontWeight: '600' },
   pickupText: { fontSize: 11, color: Colors.muted, marginTop: 2 },
+  timerText: { fontSize: 11, color: Colors.orange, fontWeight: '700', marginTop: 3 },
+  timerExpired: { color: Colors.error },
+  cardRight: { alignItems: 'flex-end', gap: 8 },
+  iconActions: { flexDirection: 'row', gap: 6 },
+  iconBtn: { width: 30, height: 30, borderRadius: 8, backgroundColor: Colors.pale, justifyContent: 'center', alignItems: 'center' },
+  deleteBtn: { backgroundColor: Colors.error + '15' },
   trackBtn: { backgroundColor: Colors.primaryGreen, paddingHorizontal: 16, paddingVertical: 8, borderRadius: BorderRadius.sm },
   trackBtnText: { color: Colors.white, fontSize: 13, fontWeight: '600' },
   qrBanner: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.pale, marginHorizontal: Spacing.base, marginTop: Spacing.base, padding: Spacing.base, borderRadius: BorderRadius.sm },

@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, FlatList, ActivityIndicator, RefreshControl, TextInput, Image } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors, Spacing, BorderRadius, Shadows } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLocation } from '../../contexts/LocationContext';
+import { useNotifications } from '../../contexts/NotificationContext';
 import { getFoodListings } from '../../database/database';
 import BrandLogo from '../../components/BrandLogo';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,6 +16,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const { location } = useLocation();
+  const { unreadCount, refreshNotifications } = useNotifications();
   const isSeller = user?.role === 'seller' || user?.role === 'both';
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [listings, setListings] = useState([]);
@@ -36,7 +38,13 @@ export default function HomeScreen() {
 
   useEffect(() => { loadData(); }, [loadData]);
 
-  const onRefresh = () => { setRefreshing(true); loadData(); };
+  useFocusEffect(
+    useCallback(() => {
+      refreshNotifications();
+    }, [refreshNotifications])
+  );
+
+  const onRefresh = () => { setRefreshing(true); loadData(); refreshNotifications(); };
 
   const renderFoodCard = ({ item }) => {
     const isDonation = item.isFreedonation === 1 || item.discountedPrice === 0;
@@ -98,12 +106,26 @@ export default function HomeScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primaryGreen} />}>
-        {/* Location Bar */}
-        <TouchableOpacity style={styles.locationBar} onPress={() => router.push('/location-picker')}>
-          <Ionicons name="location-outline" size={20} color={Colors.primaryGreen} />
-          <Text style={styles.locationText} numberOfLines={1}>{location.isSet ? location.address : 'Select your location'}</Text>
-          <Ionicons name="chevron-down" size={16} color={Colors.muted} />
-        </TouchableOpacity>
+        {/* Top Bar: Location + Notification Bell */}
+        <View style={styles.topRow}>
+          <TouchableOpacity style={styles.locationBar} onPress={() => router.push('/location-picker')}>
+            <Ionicons name="location-outline" size={20} color={Colors.primaryGreen} />
+            <Text style={styles.locationText} numberOfLines={1}>{location.isSet ? location.address : 'Select your location'}</Text>
+            <Ionicons name="chevron-down" size={16} color={Colors.muted} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.notifBtn}
+            onPress={() => router.push('/notifications')}
+            accessibilityLabel="Notifications"
+          >
+            <Ionicons name="notifications-outline" size={22} color={Colors.ink} />
+            {unreadCount > 0 && (
+              <View style={styles.notifBadge}>
+                <Text style={styles.notifBadgeText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
 
         {/* Search Bar */}
         <TouchableOpacity style={styles.searchBar} onPress={() => router.push('/(tabs)/explore')}>
@@ -165,8 +187,12 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loadingText: { marginTop: 12, color: Colors.muted, fontSize: 16 },
-  locationBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md, marginHorizontal: Spacing.base, marginTop: Spacing.sm, backgroundColor: Colors.white, borderRadius: BorderRadius.sm, ...Shadows.card },
+  topRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: Spacing.base, marginTop: Spacing.sm, gap: 8 },
+  locationBar: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md, backgroundColor: Colors.white, borderRadius: BorderRadius.sm, ...Shadows.card },
   locationText: { flex: 1, marginLeft: 8, fontSize: 15, fontWeight: '600', color: Colors.ink },
+  notifBtn: { width: 46, height: 46, borderRadius: BorderRadius.sm, backgroundColor: Colors.white, justifyContent: 'center', alignItems: 'center', ...Shadows.card },
+  notifBadge: { position: 'absolute', top: 4, right: 4, minWidth: 18, height: 18, borderRadius: 9, backgroundColor: Colors.error, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
+  notifBadgeText: { color: Colors.white, fontSize: 10, fontWeight: '700' },
   searchBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.base, paddingVertical: Spacing.md, marginHorizontal: Spacing.base, marginTop: Spacing.md, backgroundColor: Colors.white, borderRadius: BorderRadius.sm, borderWidth: 1, borderColor: Colors.line },
   searchText: { marginLeft: 8, fontSize: 15, color: Colors.muted },
   catScroll: { marginTop: Spacing.md },
