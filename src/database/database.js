@@ -390,81 +390,21 @@ export async function updateReservationStatus(orderId, newStatus) {
 }
 
 export async function updateReservationDetails(orderId, { quantity, paymentMethod }) {
-  const existing = throwIfError(
-    await supabase
-      .from('reservations')
-      .select('id, order_id, buyer_id, listing_id, quantity, total_price, payment_method, status, food_listings(discounted_price, is_free_donation, quantity_available)')
-      .eq('order_id', orderId)
-      .maybeSingle()
-  );
-  if (!existing) throw new Error('Order not found.');
-  if (['collected', 'cancelled'].includes(existing.status)) {
-    throw new Error('Completed or cancelled orders cannot be edited.');
-  }
-
-  const nextQty = quantity != null ? Math.max(1, parseInt(quantity, 10) || 1) : Number(existing.quantity);
-  const oldQty = Number(existing.quantity);
-  const diff = nextQty - oldQty;
-  const listing = existing.food_listings;
-
-  if (diff !== 0 && listing) {
-    const avail = Number(listing.quantity_available || 0);
-    if (diff > avail) {
-      throw new Error(`Only ${avail} more portion(s) available.`);
-    }
-    throwIfError(
-      await supabase
-        .from('food_listings')
-        .update({ quantity_available: Math.max(0, avail - diff) })
-        .eq('id', existing.listing_id)
-    );
-  }
-
-  const unitPrice = listing?.is_free_donation ? 0 : Number(listing?.discounted_price || 0);
-  const nextTotal = listing ? unitPrice * nextQty : Number(existing.total_price);
-
-  throwIfError(
-    await supabase
-      .from('reservations')
-      .update({
-        quantity: nextQty,
-        total_price: nextTotal,
-        ...(paymentMethod ? { payment_method: String(paymentMethod).toLowerCase() } : {}),
-        updated_at: new Date().toISOString(),
-      })
-      .eq('order_id', orderId)
-  );
+  const nextQty = Math.max(1, parseInt(quantity, 10) || 1);
+  const { error } = await supabase.rpc('sharebite_edit_reservation', {
+    p_order_id: orderId,
+    p_quantity: nextQty,
+    p_payment_method: paymentMethod ? String(paymentMethod).toLowerCase() : null,
+  });
+  if (error) throw error;
   invalidateListingCaches();
 }
 
 export async function deleteReservation(orderId) {
-  const existing = throwIfError(
-    await supabase
-      .from('reservations')
-      .select('id, order_id, listing_id, quantity, status, food_listings(quantity_available)')
-      .eq('order_id', orderId)
-      .maybeSingle()
-  );
-  if (!existing) return;
-
-  const isActive = ['placed', 'preparing', 'ready'].includes(existing.status);
-  if (isActive && existing.listing_id && existing.food_listings) {
-    const restoredQty = Number(existing.food_listings.quantity_available || 0) + Number(existing.quantity || 0);
-    await supabase
-      .from('food_listings')
-      .update({ quantity_available: restoredQty })
-      .eq('id', existing.listing_id);
-  }
-
-  const { error: deleteError } = await supabase
-    .from('reservations')
-    .delete()
-    .eq('order_id', orderId);
-
-  if (deleteError) {
-    // Fallback to cancelling via RPC if RLS restricts hard delete on reservations
-    await updateReservationStatus(orderId, 'cancelled');
-  }
+  const { error } = await supabase.rpc('sharebite_delete_reservation', {
+    p_order_id: orderId,
+  });
+  if (error) throw error;
   invalidateListingCaches();
 }
 
