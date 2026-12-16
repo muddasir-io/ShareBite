@@ -1,19 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Animated, Easing } from 'react-native';
+import { View, StyleSheet, Animated, Easing } from 'react-native';
+import { BottomTabBar } from 'expo-router/build/layouts/Tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/theme';
 
-export default function ShareBiteTabBar({ state, descriptors, navigation }) {
+export default function ShareBiteTabBar(props) {
+  const { state, descriptors } = props;
   const insets = useSafeAreaInsets();
   const bottomInset = Math.max(insets.bottom, 8);
   const [barWidth, setBarWidth] = useState(0);
   const indicatorX = useRef(new Animated.Value(0)).current;
   const hasInitializedRef = useRef(false);
 
-  const visibleRoutes = state.routes.filter(
-    (route) => descriptors[route.key]?.options?.href !== null
+  const visibleRoutes = (state?.routes || []).filter(
+    (route) => !descriptors?.[route.key]?.options?.hidden
   );
-  const activeRouteKey = state.routes[state.index]?.key;
+  const activeRouteKey = state?.routes?.[state.index]?.key;
   const activeIndex = visibleRoutes.findIndex((route) => route.key === activeRouteKey);
 
   const tabCount = visibleRoutes.length || 1;
@@ -40,63 +42,10 @@ export default function ShareBiteTabBar({ state, descriptors, navigation }) {
 
   return (
     <View
-      style={[
-        styles.container,
-        {
-          height: 58 + bottomInset,
-          paddingBottom: bottomInset,
-        },
-      ]}
+      style={styles.wrapper}
       onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
     >
-      {visibleRoutes.map((route) => {
-        const { options } = descriptors[route.key];
-        const isFocused = route.key === activeRouteKey;
-        const label =
-          options.tabBarLabel !== undefined
-            ? options.tabBarLabel
-            : options.title !== undefined
-              ? options.title
-              : route.name;
-        const color = isFocused ? Colors.primaryGreen : Colors.muted;
-
-        const onPress = () => {
-          const event = navigation.emit({
-            type: 'tabPress',
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (!isFocused && !event.defaultPrevented) {
-            navigation.navigate(route.name, route.params);
-          }
-        };
-
-        const onLongPress = () => {
-          navigation.emit({
-            type: 'tabLongPress',
-            target: route.key,
-          });
-        };
-
-        return (
-          <TouchableOpacity
-            key={route.key}
-            accessibilityRole="button"
-            accessibilityState={isFocused ? { selected: true } : {}}
-            accessibilityLabel={options.tabBarAccessibilityLabel || label}
-            onPress={onPress}
-            onLongPress={onLongPress}
-            activeOpacity={0.75}
-            style={styles.tabItem}
-          >
-            {options.tabBarIcon ? options.tabBarIcon({ focused: isFocused, color, size: 24 }) : null}
-            <Text style={[styles.label, { color }]} numberOfLines={1}>
-              {label}
-            </Text>
-          </TouchableOpacity>
-        );
-      })}
-
+      <BottomTabBar {...props} />
       {tabWidth > 0 && activeIndex >= 0 && (
         <Animated.View
           pointerEvents="none"
@@ -104,7 +53,7 @@ export default function ShareBiteTabBar({ state, descriptors, navigation }) {
             styles.indicator,
             {
               width: indicatorWidth,
-              bottom: bottomInset + 2,
+              bottom: bottomInset,
               transform: [{ translateX: indicatorX }],
             },
           ]}
@@ -115,24 +64,9 @@ export default function ShareBiteTabBar({ state, descriptors, navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    backgroundColor: Colors.tabBarBackground,
-    borderTopWidth: 1,
-    borderTopColor: Colors.line,
-    paddingTop: 6,
+  wrapper: {
     position: 'relative',
-  },
-  tabItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingBottom: 6,
-  },
-  label: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 2,
+    backgroundColor: Colors.tabBarBackground,
   },
   indicator: {
     position: 'absolute',
