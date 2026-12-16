@@ -1,29 +1,17 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Colors } from '../../constants/theme';
 import { useAuth } from '../../contexts/AuthContext';
+import ShareBiteTabBar from '../../components/ShareBiteTabBar';
 
 export default function TabLayout() {
   const { user } = useAuth();
-  const insets = useSafeAreaInsets();
   const isSeller = user?.role === 'seller' || user?.role === 'both';
-  const bottomInset = Math.max(insets.bottom, 8);
 
   return (
-    <Tabs screenOptions={{
-      headerShown: false,
-      tabBarActiveTintColor: Colors.primaryGreen,
-      tabBarInactiveTintColor: Colors.muted,
-      tabBarStyle: {
-        backgroundColor: Colors.white,
-        borderTopColor: Colors.line,
-        height: 54 + bottomInset,
-        paddingBottom: bottomInset,
-        paddingTop: 6,
-      },
-      tabBarLabelStyle: { fontSize: 12, fontWeight: '500' },
-    }}>
+    <Tabs
+      tabBar={(props) => <ShareBiteTabBar {...props} />}
+      screenOptions={{ headerShown: false }}
+    >
       <Tabs.Screen name="home" options={{
         title: 'Home',
         tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} />,
